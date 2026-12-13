@@ -441,6 +441,12 @@ pnpm validate:app-template-profile              # deployment profile schema chec
 
 ## For Humans Only
 
+### Three Tab Dev Launch
+
+1. pnpm --filter @df/app-template-worker dev
+2. pnpm --filter @df/standard-pioneer-auth-worker dev
+3. pnpm --filter @df/df-app-template dev
+
 - **Why signals-first?** The architecture follows Justin Fagnani's
   [Reactive State with Signals in Lit](https://justinfagnani.com/2024/10/09/reactive-state-with-signals-in-lit/).
   The repo favors technologies in aggressive pursuit of web standards (Lit, Signals, WAAPI,
