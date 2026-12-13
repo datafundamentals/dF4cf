@@ -1,0 +1,449 @@
+# Technical Stack Guide — Bucket Locator Extraction
+
+**Audience:** LLM coding agents first, humans second (see `## For Humans Only`).
+**Scope:** The exact technology consumed by the two deployable work products in this repository:
+
+```html
+<df-standard-pioneer-auth-wrapper headless>
+  <bucket-locator-app></bucket-locator-app>
+</df-standard-pioneer-auth-wrapper>
+```
+
+This guide is distilled from every guide in the source monorepo's `guides/` folder. Only content
+that applies to the technology these two components actually consume is retained; everything else
+(Firebase, Storybook, VS Code extensions, agent-workflow process docs, etc.) is intentionally absent.
+
+The repository additionally carries two reusable `@df/ui-lit` components that are the canonical
+MD3 spec-only reference implementations (see §5 step 2): `<df-segmented-button>` and
+`<df-upload-link>` (§6.3). They are not part of the Bucket Locator deployable, but they define
+how spec-only MD3 patterns are built here.
+
+---
+
+## 1. Repository Model
+
+- **pnpm + Turbo monorepo.** Workspaces: `apps/*`, `packages/*`, `services/workers/*`, `tools/*`.
+- **Build dependency order (strict):** `@df/types` → `@df/state` → `@df/ui-lit` → `apps/*`.
+  Turbo resolves this automatically (`"build": {"dependsOn": ["^build"]}` in `turbo.json`);
+  manual builds must respect the order:
+  ```bash
+  pnpm --filter @df/types run build
+  pnpm --filter @df/state run build
+  pnpm --filter @df/ui-lit run build
+  ```
+- **Where code belongs:**
+  | Kind | Location | Import as |
+  |---|---|---|
+  | Shared types/interfaces | `packages/types/src/` | `@df/types` |
+  | Signals + stores (all side effects) | `packages/state/src/stores/`, `packages/state/src/utils/` | `@df/state` |
+  | Reusable UI components | `packages/ui-lit/src/` | `@df/ui-lit` or `@df/ui-lit/<component>` |
+  | App-specific code | `apps/df-bucket-locator/src/` | relative imports |
+  | Backend (servers) | `services/workers/*` | never imported by browser code |
+  | Build/deploy/maintenance scripts | `tools/*` (each a pnpm workspace) | run via root `package.json` scripts or `pnpm --filter` |
+- **No root `scripts/` directory.** All meta-code lives in `tools/`.
+- **Export checklist when adding a shared component:** export the type from
+  `packages/types/src/index.ts`, the store from `packages/state/src/index.ts`, the component from
+  `packages/ui-lit/src/index.ts`, AND add the subpath to `packages/ui-lit/package.json` `exports`.
+  Then rebuild in dependency order.
+
+## 2. Language and Component Framework
+
+- **TypeScript everywhere, strict mode** (see `ts.config.base.json`: `strict`, `noUnusedLocals`,
+  `noImplicitOverride`, `experimentalDecorators`, `moduleResolution: "Bundler"`).
+- **Lit 3** (`lit@^3.3.1`) for all web components; **`useDefineForClassFields: false`** is required
+  in tsconfigs that compile decorated Lit components.
+- **Type rules:**
+  - `interface` for object shapes; `type` for unions/intersections/primitives.
+  - A shared or persisted shape is defined **exactly once** in `@df/types`; consumers
+    `import type {...} from '@df/types'`. Never re-declare a parallel copy — extend instead:
+    `interface Local extends Canonical { ...delta only... }`. Red flag: `as unknown as SomeType`
+    casts bridging two shapes that "should" be the same.
+  - Types used by only one file may be co-located in that file or a sibling `*.types.ts`.
+- **File naming:** custom elements `kebab-case.ts` matching the tag name; utilities
+  `kebab-case.ts`; types `kebab-case.types.ts`; configs follow ecosystem conventions.
+- **Size limits:** keep components under ~200 lines; split responsibilities before 300.
+  Prefer many small, nameable components over one monolith; when in doubt, create a new component.
+
+## 3. Signals-First State Architecture (mandatory)
+
+- **All reactive state uses `@lit-labs/signals`** (`signal`, `computed`). State lives in
+  `packages/state/src/stores/*.store.ts`, never in components.
+- **Components are presentation-only:** no business logic, no data ownership, no fetching.
+  They read signals in `render()` and dispatch events; stores perform all side effects
+  (`fetch`, mutation, persistence).
+- **Component pattern:**
+  ```typescript
+  import {SignalWatcher} from '@lit-labs/signals';
+  import {bucketLocatorState} from '@df/state';
+
+  @customElement('my-component')
+  export class MyComponent extends SignalWatcher(LitElement) {
+    override render() {
+      const state = bucketLocatorState.get();
+      return html`...`;
+    }
+  }
+  ```
+  No manual subscriptions; `SignalWatcher` re-renders on any signal read in `render()`.
+- **Store pattern:** internal writable signals named `camelCaseSignal`; exported computeds named
+  `somethingState`; exported action functions with clear verbs (`setX`, `updateX`, `deleteX`,
+  `loadX`). Async work is encapsulated inside store functions; templates never `await`.
+- **Signal return types:** when exporting a computed from a factory, prefer
+  `ReturnType<typeof createState>` over referencing the `Signal` namespace — bundlers strip
+  namespace types.
+- **Properties (`@property`) are for static configuration only** (variants, labels, identifiers
+  like `headless`), never for reactive shared data.
+- **Events relay user intent only.** Naming: `df-[component-name]-[action-type]`, e.g.
+  `df-bucket-locator-intake`, `df-standard-pioneer-auth-wrapper-user-changed`. Always
+  `{detail, bubbles: true, composed: true}` with a typed payload.
+- **Reference implementations in this repo:**
+  `packages/ui-lit/src/df-standard-pioneer-auth-wrapper.ts` (auth boundary, SignalWatcher),
+  `packages/state/src/stores/bucket-locator.store.ts` and `cf-auth.store.ts` (stores),
+  `apps/df-bucket-locator/src/*` (presentation components + event wiring).
+
+## 4. Lit Implementation Rules
+
+- **Property declaration (avoid shadowing):**
+  ```typescript
+  // ✅ CORRECT
+  @property({type: String}) declare variant: 'compact' | 'full';
+  constructor() { super(); this.variant = 'full'; }
+
+  // ❌ WRONG — class field shadows the reactive property
+  @property({type: String}) variant: 'compact' | 'full' = 'full';
+  ```
+  The same `declare` + constructor rule applies to `@state()` members.
+- **CSS custom properties:** fallbacks belong at usage sites, never in definitions:
+  ```css
+  /* ✅ */ .button { background: var(--my-color, #1763d4); }
+  /* ❌ circular */ :host { --my-color: var(--my-color, #1763d4); }
+  ```
+- Mobile-first CSS; keep layout CSS minimal (spacing, flex/grid, surfaces).
+- Internal, non-persisted UI state (dialog open, toggles) may live in the component via `@state`.
+- Debug hygiene: remove `console.log`/`console.debug`/`console.warn` before completion;
+  `console.error` is allowed for production error context. No commented-out code.
+
+## 5. Material Design 3: The Specification Is the Standard
+
+- **The binding standard is Material Design 3 — the design specification at
+  https://m3.material.io — not any particular component library.** `@material/web` (Material Web,
+  "MWC") is the *default implementation* of that specification and MUST be used wherever it
+  provides the needed component. But compliance is defined by the spec, not by the presence of an
+  `<md-*>` tag. Do not conflate the two; the conflation produces wrong decisions in exactly the
+  cases below.
+- **Decision procedure (follow in order, stop at the first match):**
+  1. **`@material/web` ships a component for this pattern** (~99% of cases) → use it.
+     Hand-building a duplicate of an existing MWC component is a violation.
+  2. **MD3 specifies the pattern, but `@material/web` ships no implementation** (a "spec-only"
+     pattern — e.g. segmented buttons, some file-upload and FAB variants) → **implement the MD3
+     specification yourself.** This is NOT an exception to the design standard; it is full
+     compliance with it. Requirements for a spec-only build:
+     - follow the MD3 spec exactly: layout metrics, typography, color roles, state layers;
+     - style only with MD3 tokens (`--md-sys-color-*`, `--md-sys-typescale-*`);
+     - preserve native semantics for accessibility (e.g. `role="radio"` for segmented buttons,
+       a real but visually hidden `<input type="file">` for uploads);
+     - add the inline lint exemption described below, with a link to the MD3 spec page;
+     - explain the rationale in a code comment for future maintainers.
+     Reference implementations in THIS repo: `packages/ui-lit/src/df-segmented-button.ts`
+     (segmented-button spec, no MWC component) and `packages/ui-lit/src/df-upload-link.ts`
+     (MD3 specifies the upload
+     design but ships no component; built as MD3 button + hidden native file input).
+  3. **MD3 does not specify the pattern at all** → design it using MD3 tokens and conventions so
+     it belongs visually to the system, and document the design decision in the component.
+- **Two forbidden misreadings of "no `<md-*>` tag exists":** it does NOT mean "fall back to a
+  bare native element," and it does NOT mean "the pattern cannot be built." It means "implement
+  the specification yourself" (step 2). An agent that refuses to build a spec-only pattern, or
+  ships an unstyled native element because MWC lacks a tag, has misunderstood this standard.
+- **What the linter enforces — and what it cannot:** the ESLint rule `@df/md3/enforce-md3`
+  (source: `packages/config/eslint-rules/enforce-md3.js`, wired in root `eslint.config.js`)
+  mechanically blocks native `<button>`, `<input>`, `<select>`, `<textarea>` inside Lit templates.
+  That is all a linter can verify. It cannot judge whether a custom build follows the MD3 spec —
+  humans and review do that. The inline exemption comment is therefore the **designed interface**
+  between the mechanical rule and the real (spec-level) standard, not a code smell. Two sanctioned
+  mechanisms:
+  ```ts
+  // md3-gap: <reason> + <m3.material.io spec link>   (recognized by the rule itself when it
+  //           appears within ~200 chars before the native element; see df-segmented-button.ts)
+
+  // eslint-disable-next-line @df/md3/enforce-md3 -- <reason + spec link>   (generic ESLint escape)
+  ```
+  Every exemption must state the reason and link the spec. Exemptions are legitimate for
+  spec-only patterns (step 2), required-native browser APIs kept visually hidden (file inputs —
+  `<input type="file">` is additionally allowed by the rule itself), and accessibility probes —
+  and for nothing else.
+- **MWC component mapping (step 1 cases):**
+  | Interaction | Use |
+  |---|---|
+  | Primary/secondary actions | `<md-filled-button>`, `<md-outlined-button>`, `<md-filled-tonal-button>` |
+  | Tertiary actions | `<md-text-button>` |
+  | Text input / textarea | `<md-outlined-text-field>` / `<md-filled-text-field>` (`type="textarea"` for multiline) |
+  | Dropdown | `<md-filled-select>` / `<md-outlined-select>` + `<md-select-option>` (`slot="headline"`) |
+  | Dialogs | `<md-dialog>` |
+  | Progress | `<md-circular-progress>`, `<md-linear-progress>` |
+  | File upload | spec-only (step 2): MD3 button + visually hidden native `<input type="file">` |
+- **Centralized registration — the single most error-prone area:**
+  `packages/ui-lit/src/material-design-init.ts` is the ONLY file that imports
+  `@material/web/*` modules. It is auto-loaded by `packages/ui-lit/src/index.ts` and by
+  `df-standard-pioneer-auth-wrapper.ts`. Components USE `<md-*>` tags but never import
+  `@material/web` (type-only imports are the sole exception). Never create an app-level
+  `material-design-init.ts`. Violation symptom:
+  `NotSupportedError: ... the name "md-..." has already been used with this registry`.
+  If a component needs an MD3 element type not yet registered, add its import to
+  `material-design-init.ts` and rebuild `@df/ui-lit`.
+- **Styling:** use MD3 design tokens (`--md-sys-color-*`, `--md-sys-typescale-*`) in component
+  CSS; do not override component internals.
+- **Tree-shaking:** centralized MD3 imports add zero production bundle cost; Rollup + Terser
+  remove unregistered-but-unused elements. Do not "optimize" by scattering imports.
+- **Version pin:** `@material/web` is pinned to `2.4.0` and `happy-dom` to `20.0.1`. Newer
+  `@material/web` 2.5.x calls `ElementInternals.attachInternals` in ways happy-dom's test
+  environment does not support, breaking the Vitest suite. Upgrade both together and re-run
+  `pnpm --filter @df/ui-lit test` before accepting a bump.
+
+## 6. The Two Work Products
+
+### 6.1 `<df-standard-pioneer-auth-wrapper>` (`packages/ui-lit`)
+
+- Protects slotted content behind a **Cloudflare Access** session. Attributes: `headless`
+  (suppress built-in header), `show-hide-user`.
+- Consumes `cfAuthState`, `initializeCfAuth`, `cfLogout`, `startCfLoginPopup`,
+  `startCfLoginRedirect` from `@df/state` (`cf-auth.store.ts`); user type is `CfUser` from
+  `@df/types`.
+- Emits `df-standard-pioneer-auth-wrapper-user-changed` (`detail: {newValue}`) on auth state
+  transitions; `bucket-locator-app` listens on `document` for it to trigger data loading.
+- Auth boundary rule: authentication guards belong in wrappers/host shells like this component,
+  never inside presentation components.
+- Standalone bundle: `packages/ui-lit/dist/df-standard-pioneer-auth-wrapper.bundled.js`
+  (built by `packages/ui-lit/rollup.config.js`). **Do not** include it on a page that already
+  loads the Bucket Locator app bundle — the app bundle registers the wrapper itself.
+
+### 6.2 `<bucket-locator-app>` (`apps/df-bucket-locator`)
+
+- Physical-parts inventory UI: locations → buckets → parts, with tags, photo intake, search,
+  record management. Entry point `src/main.ts` imports, in order: `configure-backend.js`,
+  `@df/ui-lit/df-standard-pioneer-auth-wrapper`, the panel/manager/dialog components, then
+  `bucket-locator-app.js`, and injects global styles + MD3 tokens.
+- Backend origin resolution: `src/configure-backend.ts` sets
+  `window.__DF_BUCKET_LOCATOR_CONFIG__ = {backendOrigin: import.meta.env.VITE_BUCKET_LOCATOR_BACKEND_ORIGIN || window.location.origin}`.
+  All store requests go through `resolveBackendUrl()`
+  (`packages/state/src/utils/bucket-locator-backend-url.ts`), keeping requests same-origin by
+  default.
+
+### 6.3 MD3 spec-only reference components (`packages/ui-lit`)
+
+Not part of the Bucket Locator deployable; included as reusable components and as the canonical
+examples of §5 step 2 (implementing an MD3-specified pattern that `@material/web` does not ship).
+
+- **`<df-segmented-button>`** — implements the MD3 segmented-button spec
+  (https://m3.material.io/components/segmented-buttons/specs) as native
+  `<button role="radio" aria-checked>` elements carrying inline `md3-gap` exemption comments,
+  styled with MD3 tokens. Pure presentation: API is the `selected` property plus
+  `.disabledOptions`; emits `df-segmented-button-change`. The current implementation renders a
+  fixed option set (`0`/`Upload`/`Site`/`Add`) sized for `<df-upload-link>`.
+  Companion signal store: `packages/state/src/stores/segmented-button.store.ts`; types in
+  `@df/types` (`SegmentedButtonOption`, `SegmentedButtonConfig`).
+- **`<df-upload-link>`** — implements the MD3 upload design (spec-only: MD3 button + visually
+  hidden native `<input type="file">`, which the lint rule explicitly permits). Composes
+  `<df-segmented-button>` for mode selection; emits `upload-link-gather-url` and
+  `upload-link-allocate`. Types in `@df/types` (`UploadMode`, `UploadLinkConfig`, ...) and local
+  `df-upload-link-types.ts`; companion signal store in `@df/state`
+  (`upload-link.store.ts`).
+- **Upload backend is pluggable — THIS REPO SHIPS NO BACKEND FOR IT.**
+  `packages/ui-lit/src/df-upload-link-store.ts` exposes `setUploadHandler(handler)`;
+  `uploadFileTask()` delegates to the registered handler and throws
+  `"No upload backend configured"` until one is registered from app initialization code:
+  ```typescript
+  import {setUploadHandler} from '@df/ui-lit/df-upload-link-store';
+
+  setUploadHandler(async (file, uploadIdentifier, onProgress) => {
+    // e.g. POST to a Cloudflare Worker that writes to R2 (mirror the bucket-locator
+    // worker's photo pattern), reporting onProgress(0..1) as bytes are sent.
+    return {downloadUrl, storagePath};
+  });
+  ```
+  The parent monorepo's handler targeted Firebase Storage; that coupling was removed here by
+  design. Signals (`fileToUpload`, `fileUploadProgress`), progress semantics, and the component
+  itself are otherwise unchanged. Tests:
+  `packages/ui-lit/src/__tests__/df-upload-link-store.test.ts`.
+- Subpath imports: `@df/ui-lit/df-segmented-button`, `@df/ui-lit/df-upload-link`,
+  `@df/ui-lit/df-upload-link-store` (all also exported from the package root).
+
+## 7. Backend: Cloudflare Workers (servers live in `services/workers/`)
+
+- **Two Workers, both TypeScript + Wrangler (`wrangler` CLI, `vitest` tests, `tsc --noEmit` build):**
+  - `services/workers/df-bucket-locator` — inventory API on `/api/*`; bindings: **D1** (`DB`,
+    SQL schema in `migrations/0001_initial.sql`) and **R2** (`PHOTOS`, part photos). Failed R2
+    deletions are queued in D1 and retried by an hourly scheduled event.
+  - `services/workers/df-standard-pioneer-auth` — Access session endpoints:
+    `GET /cf-auth/_protected/whoami`, `GET /cf-auth/_protected/login` (`?mode=popup` optional).
+    Logout is Cloudflare's own `/cdn-cgi/access/logout`.
+- **Identity rule (security-critical):** Workers trust ONLY `context.access.getIdentity()` from
+  Cloudflare's Access binding — never a browser-supplied header. Identity responses are `no-store`;
+  no tokens or secrets are stored.
+- **Deployment profile is the single source of truth:**
+  `services/workers/df-bucket-locator/deployment/production.json` (schemaVersion 1) defines the
+  site origin, account ID, exactly two approved user emails, routes (`/api/*`,
+  `/cf-auth/_protected/*`, logout path), Worker names, shared D1/R2 names/IDs, and the local-dev
+  simulated Access identity. `tools/deploy-scripts/src/bucket-locator-deployment-config.mjs`
+  validates it; `run-bucket-locator-worker.mjs` generates per-environment
+  `wrangler.generated.jsonc` files from it (gitignored, deleted after use). Never hand-edit
+  production hosts/users into `wrangler.jsonc`.
+- **Commands:**
+  ```bash
+  pnpm --filter @df/bucket-locator-worker db:migrate:local   # apply D1 migrations locally
+  pnpm --filter @df/bucket-locator-worker dev                # API worker on 127.0.0.1:8788
+  pnpm --filter @df/standard-pioneer-auth-worker dev         # auth worker on 127.0.0.1:8787
+  pnpm validate:bucket-locator-profile                        # non-destructive profile check
+  pnpm --filter @df/bucket-locator-worker preflight           # account/resource preflight
+  pnpm deploy:bucket-locator-workers -- --confirm-access-policy --apply-migrations
+  ```
+- **Production prerequisites (account-owner tasks, deployment is blocked until done):** zone
+  active and proxied through Cloudflare; Access applications for `<origin>/api/*` and
+  `<origin>/cf-auth/_protected/*` restricted to the two approved users (Google IdP); R2 bucket and
+  D1 database created with the real D1 UUID in `sharedStorage.d1DatabaseId`; `workers.dev` access
+  kept disabled. A passing local build does NOT verify production auth — test sign-in, CRUD, photo
+  upload, logout, and unauthorized rejection on the real origin.
+
+## 8. Dev Servers and Local Workflow (Vite)
+
+- Each app exposes `dev` / `start:test` scripts launching **Vite** on a dedicated strict port.
+  `df-bucket-locator` uses **port 4178** and proxies `/api` → `127.0.0.1:8788`,
+  `/cf-auth` and `/cdn-cgi` → `127.0.0.1:8787` (see `vite.config.ts`), so everything is
+  same-origin locally.
+- Full local loop:
+  ```bash
+  pnpm --filter @df/bucket-locator-worker db:migrate:local
+  pnpm --filter @df/bucket-locator-worker dev
+  pnpm --filter @df/standard-pioneer-auth-worker dev
+  pnpm --filter @df/df-bucket-locator dev   # http://127.0.0.1:4178
+  ```
+- Environment detection in browser code uses `import.meta.env` (`DEV`/`PROD`/`MODE`); Rollup
+  production builds replace `import.meta.env` wholesale (see §9), so only statically replaceable
+  accesses are safe.
+
+## 9. Production Bundling (Rollup) and MPA/11ty Deployment
+
+- **Architecture: MPA, not SPA.** Each shipped feature is a web-component bundle consumed by an
+  external static site (11ty by convention). Browser-native navigation; no client-side router.
+- **Two build paths per app:**
+  - `build` = `tsc && vite build` (dev/preview/Playwright artifact, hashed assets).
+  - `build:rollup` = `tsc` then Rollup → **single self-contained file**
+    `dist/bundle/df-bucket-locator.js` (resolve + replace + terser + summary + visualizer;
+    `inlineDynamicImports: true`, sourcemap, `Reflect.decorate` nulled).
+- The app's `rollup.config.js` injects `VITE_BUCKET_LOCATOR_BACKEND_ORIGIN` from the deployment
+  profile's public `siteOrigin` — the HTML never duplicates the origin.
+- **Release + copy pipeline (from repo root):**
+  ```bash
+  pnpm bundle:release df-bucket-locator        # build:rollup + .bundle-manifest.json (YYMMDDHHMM tag)
+  pnpm deploy:copy-bundle df-bucket-locator /absolute/path/to/site/static/wc
+  ```
+  `deploy:copy-bundle` auto-detects `build:rollup` vs `build:bundle`, copies artifacts, and
+  generates the site's `inner.html` + `move-me/df-bucket-locator/index.html`. Defaults
+  (`DEFAULT_MPA_PATH`, `BUNDLE_IFRAME_HEIGHT`) come from root `.env.deploy`, overridable per-app
+  in `apps/<app>/.env.deploy` or by an explicit target argument.
+- **Host-page integration (consuming site):**
+  ```html
+  <df-standard-pioneer-auth-wrapper headless>
+    <bucket-locator-app></bucket-locator-app>
+  </df-standard-pioneer-auth-wrapper>
+  <script type="module" src="/wc/df-bucket-locator.js"></script>
+  ```
+  `_bundle/inner.html` is the minimal inner page; `_bundle/outer.html` is the iframe wrapper
+  (height from `BUNDLE_IFRAME_HEIGHT`). Loading options by use case: `<iframe loading="lazy">`
+  (default; fixed height, full isolation), IntersectionObserver-injected script (dynamic height /
+  mobile), or `<script type="module" defer>` when the component IS the page. Never put the bundle
+  script in a global site-wide layout head. Cache-bust manually when updating (`?v=2`).
+  The consuming site must route `/api/*`, `/cf-auth/_protected/*`, and `/cdn-cgi/access/logout`
+  through Cloudflare on the same origin; the static site hosts no backend code.
+- **Images in bundled components:** prefer path-based references (`/images/foo.jpg`) managed at
+  the deployment target; avoid base64 inlining (>2KB).
+
+## 10. Testing
+
+- **Vitest** (unit; `environment: 'happy-dom'`, globals on):
+  - `packages/state` — store tests in `src/stores/__tests__/` (mock `fetch` with
+    `vi.stubGlobal('fetch', vi.fn())`); setup file `vitest.setup.ts` provides storage mocks.
+  - `packages/ui-lit` — component tests in `src/__tests__/` (instantiate element, await
+    `updateComplete`, assert rendered state).
+  - Workers — pure `handleRequest(...)` unit tests in `services/workers/*/test/`.
+  - Deploy scripts — `tools/deploy-scripts/bucket-locator-tests/`.
+- **Playwright** (integration): specs in `apps/<app>/tests/integration/*.spec.ts`; root
+  `playwright.config.ts` **auto-discovers** every app that has `vite.config.ts` plus a
+  `start:test` script and a detectable port — no manual project registration needed. Cloudflare
+  Access and API calls are mocked at the network layer via `page.route` so tests are
+  deterministic while still exercising real state transitions. Cover success AND failure paths.
+- **Required script trio per app:** `build`, `start:test`
+  (`pnpm build && vite preview --strictPort --port <unique> --host 127.0.0.1`), and
+  `test` (`playwright test --config ../../playwright.config.ts --project=<app-name>`).
+- **Commands:**
+  ```bash
+  pnpm exec playwright install --with-deps   # once per machine
+  pnpm test                                  # clean ports, then all workspace tests via Turbo
+  pnpm test:integration                      # Playwright layer only
+  pnpm --filter @df/df-bucket-locator test   # this app's integration suite (port 4178)
+  ```
+- Integration-test definition: render from the real entry point, components wired to real stores,
+  only external network traffic mocked.
+
+## 11. Verification Matrix (run before declaring work complete)
+
+```bash
+pnpm build                                        # full graph, dependency-ordered
+pnpm lint                                         # ESLint incl. @df/md3/enforce-md3
+pnpm --filter @df/state test
+pnpm --filter @df/ui-lit test
+pnpm --filter @df/bucket-locator-worker test
+pnpm --filter @df/standard-pioneer-auth-worker test
+pnpm --filter @df/deploy-scripts test
+pnpm --filter @df/df-bucket-locator test          # Playwright
+pnpm --filter @df/df-bucket-locator build:rollup  # production bundle
+pnpm validate:bucket-locator-profile              # deployment profile schema check
+```
+
+## 12. Common Pitfalls (ranked by frequency of damage)
+
+1. **Property shadowing** — forgetting `declare` with `@property`/`@state` → component renders empty.
+2. **Side effects in components** — fetch/mutation belongs in `@df/state` stores only.
+3. **Direct `@material/web` imports** — causes duplicate `CustomElementRegistry` registration;
+   only `material-design-init.ts` imports MD3.
+4. **Treating `@material/web` as the standard instead of the MD3 spec** — native form elements
+   are blocked by lint; use the `<md-*>` equivalent when one exists, and when MD3 specifies a
+   pattern that MWC does not ship, implement the spec yourself with a documented exemption (§5
+   decision procedure). Never ship a bare native element, and never refuse a pattern merely
+   because no `<md-*>` tag exists.
+5. **Wrong build order** — rebuild `types → state → ui-lit` after cross-package changes.
+6. **Missing package export** — new `@df/ui-lit` subpath imports require a `package.json`
+   `exports` entry, not just an `index.ts` export.
+7. **Duplicate type declarations** — import from `@df/types`; extend, never re-declare.
+8. **Double-loading the wrapper** — never include the standalone wrapper bundle alongside the app
+   bundle on one page.
+9. **Trusting browser-supplied identity** — Workers must read identity from the Access binding only.
+10. **Unpinned UI deps** — `@material/web` 2.4.0 + `happy-dom` 20.0.1 must move together (§5).
+11. **Stale docs** — update the workspace README and this guide immediately after changing any
+    script or command; verify commands against `package.json` before documenting them.
+
+---
+
+## For Humans Only
+
+- **Why signals-first?** The architecture follows Justin Fagnani's
+  [Reactive State with Signals in Lit](https://justinfagnani.com/2024/10/09/reactive-state-with-signals-in-lit/).
+  The repo favors technologies in aggressive pursuit of web standards (Lit, Signals, WAAPI,
+  Material Web) over framework lock-in; MPA + static hosting is a deliberate rejection of SPA
+  complexity for Lighthouse-friendly deployments.
+- **Manual production QA** cannot be automated away: after provisioning Cloudflare Access, D1, and
+  R2, a human must verify sign-in/return, reads/writes, photo upload/read, logout, and
+  unauthorized-user rejection on the real origin page. Bundle deployment to the consuming 11ty
+  site is likewise a human operations task.
+- **Git policy:** coding agents never commit or push; all changes stay in the working tree for
+  human review.
+- **Terminology:** a "ticket" is any defined unit of work (≈ PR/issue/story); "WIP" is the ticket
+  currently in progress.
+- **Source-guide provenance:** this document distills, from the parent monorepo,
+  `WC_SHARED_DEFAULTS`, `STANDARDS_STYLES`, `MATERIAL_DESIGN_INITIALIZATION`,
+  `CREATING_COMPLIANT_UI_COMPONENTS`, `CANONICAL_TYPE_DEFINITIONS`, `WC_NEW_V_EXISTING`,
+  `TESTING_INTEGRATION`, `TESTING_ARCHITECTURE_PATTERNS`, `BUNDLE_DEPLOYMENT`,
+  `BUNDLE_PERFORMANCE_AND_IMPORTS`, `WC_APP_DEPLOYMENT`, `STANDARDS_COMPLIANCE_TROUBLESHOOTING`,
+  `STANDARDS_EXEMPTION_PROCESS`, `GLOSSARY`, and `README` (tier system), plus the Bucket Locator
+  app and pioneer-auth Worker READMEs. Guides covering Firebase, RBAC/Firestore, Storybook,
+  VS Code extensions, markdown tooling, OpenClaw, and multi-agent workflow process were reviewed
+  and excluded as out of scope for these two work products.

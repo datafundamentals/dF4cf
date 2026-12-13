@@ -1,0 +1,9 @@
+{
+  "extends": "../../ts.config.base.json",
+  "compilerOptions": {
+    "outDir": "dist",
+    "composite": true
+  },
+  "include": ["src/**/*.ts"],
+  "references": [{"path": "../types"}]
+}

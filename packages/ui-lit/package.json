@@ -1,0 +1,40 @@
+{
+  "name": "@df/ui-lit",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": "./dist/index.js",
+    "./df-standard-pioneer-auth-wrapper": "./dist/df-standard-pioneer-auth-wrapper.js",
+    "./df-standard-pioneer-auth-wrapper.js": "./dist/df-standard-pioneer-auth-wrapper.js",
+    "./df-segmented-button": "./dist/df-segmented-button.js",
+    "./df-segmented-button.js": "./dist/df-segmented-button.js",
+    "./segmented-button": "./dist/df-segmented-button.js",
+    "./df-upload-link": "./dist/df-upload-link.js",
+    "./df-upload-link.js": "./dist/df-upload-link.js",
+    "./df-upload-link-store": "./dist/df-upload-link-store.js",
+    "./df-upload-link-store.js": "./dist/df-upload-link-store.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && rollup -c",
+    "build:watch": "tsc -p tsconfig.json --watch",
+    "build:rollup": "pnpm run build",
+    "lint": "eslint src",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ui": "vitest --ui",
+    "test:coverage": "vitest run --coverage"
+  },
+  "dependencies": {
+    "@df/state": "workspace:*",
+    "@df/types": "workspace:*",
+    "@lit-labs/signals": "^0.1.0",
+    "@material/web": "2.4.0",
+    "lit": "^3.3.1"
+  },
+  "devDependencies": {
+    "typescript": "^5.9.2"
+  }
+}
