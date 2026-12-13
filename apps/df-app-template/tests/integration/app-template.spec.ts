@@ -17,6 +17,9 @@ test('loads behind Access and submits multi-tag search filters', async ({page}) 
   await page.route('**/api/tags', async (route) => {
     await route.fulfill({json: [{id: 'paint', label: 'paint', count: 0}, {id: 'remove', label: 'remove', count: 0}]});
   });
+  await page.route('**/api/example-sql-crud**', async (route) => {
+    await route.fulfill({json: []});
+  });
   await page.route('**/api/parts**', async (route) => {
     partSearches.push(new URL(route.request().url()));
     await route.fulfill({json: [
@@ -58,6 +61,7 @@ test('accepts a desktop image drop for part intake', async ({page}) => {
   await page.route('**/api/locations', async (route) => { await route.fulfill({json: []}); });
   await page.route('**/api/buckets', async (route) => { await route.fulfill({json: []}); });
   await page.route('**/api/tags', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/example-sql-crud**', async (route) => { await route.fulfill({json: []}); });
   await page.route('**/api/parts**', async (route) => { await route.fulfill({json: []}); });
 
   await page.goto('/');
@@ -203,4 +207,81 @@ test('edits storage records, manages tags, blocks unsafe deletes, and deletes a 
   await page.getByRole('button', {name: 'Delete Anchor corrected', exact: true}).click();
   await expect.poll(() => calls).toContain('part DELETE');
   await expect(page.getByText('No parts match these filters.')).toBeVisible();
+});
+
+test('supports myExampleSQL_CRUD create, read, update, and delete at top of view', async ({page}) => {
+  let rows = [
+    {
+      id: 'row-1',
+      title: 'Existing SQL Item',
+      notes: 'Seeded note',
+      created_by: 'owner@example.com',
+      created_at: 100,
+      updated_at: 100,
+    },
+  ];
+  await page.route('**/cf-auth/_protected/whoami', async (route) => {
+    await route.fulfill({json: {email: 'owner@example.com', sub: 'owner-1'}});
+  });
+  await page.route('**/api/locations', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/buckets', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/tags', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/parts**', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/example-sql-crud**', async (route) => {
+    const method = route.request().method();
+    if (method === 'GET') {
+      await route.fulfill({json: rows});
+      return;
+    }
+    if (method === 'POST') {
+      const body = route.request().postDataJSON() as {title: string; notes: string};
+      const created = {
+        id: 'row-2',
+        title: body.title,
+        notes: body.notes,
+        created_by: 'owner@example.com',
+        created_at: 200,
+        updated_at: 200,
+      };
+      rows = [created, ...rows];
+      await route.fulfill({status: 201, json: created});
+      return;
+    }
+    if (method === 'PATCH') {
+      const body = route.request().postDataJSON() as {title: string; notes: string};
+      const id = route.request().url().split('/').pop() ?? '';
+      rows = rows.map((row) =>
+        row.id === id ? {...row, title: body.title, notes: body.notes, updated_at: 300} : row
+      );
+      await route.fulfill({json: rows.find((row) => row.id === id)});
+      return;
+    }
+    if (method === 'DELETE') {
+      const id = route.request().url().split('/').pop() ?? '';
+      rows = rows.filter((row) => row.id !== id);
+      await route.fulfill({json: {success: true, deleted: true}});
+      return;
+    }
+    await route.fulfill({status: 405, json: {error: 'method-not-allowed'}});
+  });
+
+  await page.goto('/');
+  const crud = page.locator('df-example-sql-crud');
+  await expect(crud.getByRole('heading', {name: 'myExampleSQL_CRUD'})).toBeVisible();
+  await expect(crud.getByText('Existing SQL Item')).toBeVisible();
+
+  await crud.getByLabel('Title').fill('New SQL Row');
+  await crud.getByLabel('Notes').fill('Created via widget');
+  await crud.getByRole('button', {name: 'Add SQL record'}).click();
+  await expect(crud.getByText('New SQL Row')).toBeVisible();
+
+  const newRow = crud.locator('li').filter({hasText: 'New SQL Row'});
+  await newRow.getByRole('button', {name: 'Edit'}).click();
+  await crud.getByLabel('Title').fill('Updated SQL Row');
+  await crud.getByRole('button', {name: 'Save changes'}).click();
+  await expect(crud.getByText('Updated SQL Row')).toBeVisible();
+
+  const updatedRow = crud.locator('li').filter({hasText: 'Updated SQL Row'});
+  await updatedRow.getByRole('button', {name: 'Delete'}).click();
+  await expect(crud.getByText('Updated SQL Row')).toBeHidden();
 });

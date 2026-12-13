@@ -127,6 +127,16 @@ export async function handleRequest(
     if (photoMatch && request.method === 'GET')
       return await getPhoto(env, decodeURIComponent(photoMatch[1]));
 
+    if (url.pathname === '/api/example-sql-crud' && request.method === 'GET')
+      return await listExampleSqlCrud(env.DB);
+    if (url.pathname === '/api/example-sql-crud' && request.method === 'POST')
+      return await createExampleSqlCrud(request, env.DB, identity);
+    const exampleCrudMatch = url.pathname.match(/^\/api\/example-sql-crud\/([^/]+)$/);
+    if (exampleCrudMatch && request.method === 'PATCH')
+      return await updateExampleSqlCrud(request, env.DB, decodeURIComponent(exampleCrudMatch[1]));
+    if (exampleCrudMatch && request.method === 'DELETE')
+      return await deleteExampleSqlCrud(env.DB, decodeURIComponent(exampleCrudMatch[1]));
+
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {
     if (error instanceof HttpError)
@@ -692,4 +702,59 @@ function jsonResponse(value: unknown, status = 200): Response {
 
 class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message); }
+}
+
+async function listExampleSqlCrud(db: D1Database): Promise<Response> {
+  const {results} = await db
+    .prepare(
+      'SELECT id, title, notes, created_by, created_at, updated_at FROM example_sql_crud ORDER BY updated_at DESC, created_at DESC'
+    )
+    .all();
+  return jsonResponse(results ?? []);
+}
+
+async function createExampleSqlCrud(
+  request: Request,
+  db: D1Database,
+  identity: string
+): Promise<Response> {
+  const body = await jsonBody(request);
+  const title = text(body.title, 'title', 1, 120);
+  const notes = optionalText(body.notes, 500) ?? '';
+  const id = crypto.randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  await db
+    .prepare(
+      'INSERT INTO example_sql_crud (id, title, notes, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)'
+    )
+    .bind(id, title, notes, identity, now, now)
+    .run();
+  return jsonResponse({id, title, notes, created_by: identity, created_at: now, updated_at: now}, 201);
+}
+
+async function updateExampleSqlCrud(
+  request: Request,
+  db: D1Database,
+  id: string
+): Promise<Response> {
+  const body = await jsonBody(request);
+  const title = text(body.title, 'title', 1, 120);
+  const notes = optionalText(body.notes, 500) ?? '';
+  const updatedAt = Math.floor(Date.now() / 1000);
+  const result = await db
+    .prepare('UPDATE example_sql_crud SET title = ?, notes = ?, updated_at = ? WHERE id = ?')
+    .bind(title, notes, updatedAt, id)
+    .run();
+  if (!result.meta?.changes) throw new HttpError(404, 'example-sql-crud-not-found');
+  const updated = await db
+    .prepare('SELECT id, title, notes, created_by, created_at, updated_at FROM example_sql_crud WHERE id = ?')
+    .bind(id)
+    .first();
+  return jsonResponse(updated);
+}
+
+async function deleteExampleSqlCrud(db: D1Database, id: string): Promise<Response> {
+  const result = await db.prepare('DELETE FROM example_sql_crud WHERE id = ?').bind(id).run();
+  if (!result.meta?.changes) throw new HttpError(404, 'example-sql-crud-not-found');
+  return jsonResponse({success: true, deleted: true});
 }

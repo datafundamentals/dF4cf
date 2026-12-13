@@ -203,4 +203,82 @@ describe('record deletion safeguards', () => {
     expect(await response.json()).toEqual({success: true, deleted: true});
     expect(db.batch).toHaveBeenCalledTimes(1);
   });
+
+  it('supports SQL CRUD list, create, update, and delete for example-sql-crud', async () => {
+    const record = {
+      id: 'row-1',
+      title: 'Check D1',
+      notes: 'Verify CRUD',
+      created_by: 'owner@example.com',
+      created_at: 100,
+      updated_at: 100,
+    };
+    const db = {
+      prepare: vi.fn((sql: string) => {
+        if (sql.startsWith('SELECT') && !sql.includes('WHERE id = ?')) {
+          return {all: vi.fn().mockResolvedValue({results: [record]})};
+        }
+        if (sql.startsWith('INSERT')) {
+          return {bind: vi.fn().mockReturnValue({run: vi.fn().mockResolvedValue({success: true})})};
+        }
+        if (sql.startsWith('UPDATE')) {
+          return {bind: vi.fn().mockReturnValue({run: vi.fn().mockResolvedValue({meta: {changes: 1}})})};
+        }
+        if (sql.startsWith('SELECT') && sql.includes('WHERE id = ?')) {
+          return {bind: vi.fn().mockReturnValue({first: vi.fn().mockResolvedValue({...record, title: 'Updated'})})};
+        }
+        return {bind: vi.fn().mockReturnValue({run: vi.fn().mockResolvedValue({meta: {changes: 1}})})};
+      }),
+    };
+    const env = {...testEnv('owner@example.com'), DB: db as never};
+
+    const listRes = await handleRequest(request('/api/example-sql-crud'), env, owner);
+    expect(listRes.status).toBe(200);
+    expect(await listRes.json()).toEqual([record]);
+
+    const badCreate = await handleRequest(
+      new Request('https://example.com/api/example-sql-crud', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: '   ', notes: ''}),
+      }),
+      env,
+      owner
+    );
+    expect(badCreate.status).toBe(400);
+
+    const createRes = await handleRequest(
+      new Request('https://example.com/api/example-sql-crud', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: 'Check D1', notes: 'Verify CRUD'}),
+      }),
+      env,
+      owner
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {title: string; created_by: string};
+    expect(created.title).toBe('Check D1');
+    expect(created.created_by).toBe('owner@example.com');
+
+    const updateRes = await handleRequest(
+      new Request('https://example.com/api/example-sql-crud/row-1', {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: 'Updated', notes: 'New note'}),
+      }),
+      env,
+      owner
+    );
+    expect(updateRes.status).toBe(200);
+    expect(await updateRes.json()).toMatchObject({id: 'row-1', title: 'Updated'});
+
+    const deleteRes = await handleRequest(
+      new Request('https://example.com/api/example-sql-crud/row-1', {method: 'DELETE'}),
+      env,
+      owner
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(await deleteRes.json()).toEqual({success: true, deleted: true});
+  });
 });

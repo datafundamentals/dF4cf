@@ -1,25 +1,34 @@
 import {SignalWatcher} from '@lit-labs/signals';
 import {css, html, LitElement, nothing} from 'lit';
 import {customElement, state} from 'lit/decorators.js';
-import type {InventoryPart} from '@df/types';
+import type {
+  ExampleSqlCrudCreateInput,
+  ExampleSqlCrudUpdateInput,
+  InventoryPart,
+} from '@df/types';
 import {
   appTemplateState,
   createBucket,
+  createExampleSqlCrud,
   createLocation,
   createTag,
   deleteBucket,
+  deleteExampleSqlCrud,
   deleteLocation,
   deletePart,
   deleteTag,
   decrementPart,
   intakePart,
   loadAppTemplate,
+  loadExampleSqlCrud,
   moveBucket,
   updatePart,
   updateBucket,
+  updateExampleSqlCrud,
   updateLocation,
   updateTag,
 } from '@df/state';
+import '@df/ui-lit/df-example-sql-crud';
 import './app-template-panels.js';
 import './bucket-record-manager.js';
 import './part-edit-dialog.js';
@@ -50,7 +59,10 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
 
   private readonly authChanged = (event: Event): void => {
     const detail = (event as CustomEvent<{newValue: unknown}>).detail;
-    if (detail?.newValue) void loadAppTemplate();
+    if (detail?.newValue) {
+      void loadAppTemplate();
+      void loadExampleSqlCrud();
+    }
   };
 
   override connectedCallback(): void {
@@ -71,6 +83,12 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
         <p class="identity">${state.loading ? 'Connecting to your store…' : `${state.locations.length} locations · ${state.parts.length} matches`}</p>
       </header>
       ${state.error ? html`<p class="error" role="alert">${state.error}</p>` : nothing}
+      <df-example-sql-crud
+        @df-example-sql-crud-refresh=${this.refreshExampleCrud}
+        @df-example-sql-crud-create=${this.addExampleCrud}
+        @df-example-sql-crud-update=${this.editExampleCrud}
+        @df-example-sql-crud-delete=${this.removeExampleCrud}
+      ></df-example-sql-crud>
       <div class="workspace">
         <div class="column">
           <bucket-intake-panel @df-app-template-intake=${this.saveIntake}></bucket-intake-panel>
@@ -208,6 +226,36 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
       await updatePart(detail);
       this.renderRoot.querySelector('part-edit-dialog')?.closeDialog();
       this.editingPart = null;
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private refreshExampleCrud = async (): Promise<void> => {
+    await loadExampleSqlCrud();
+  };
+
+  private addExampleCrud = async (
+    event: CustomEvent<ExampleSqlCrudCreateInput>
+  ): Promise<void> => {
+    try {
+      await createExampleSqlCrud(event.detail);
+      this.renderRoot.querySelector('df-example-sql-crud')?.resetForm();
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private editExampleCrud = async (
+    event: CustomEvent<ExampleSqlCrudUpdateInput>
+  ): Promise<void> => {
+    try {
+      await updateExampleSqlCrud(event.detail);
+      this.renderRoot.querySelector('df-example-sql-crud')?.resetForm();
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private removeExampleCrud = async (
+    event: CustomEvent<{id: string}>
+  ): Promise<void> => {
+    try {
+      await deleteExampleSqlCrud(event.detail.id);
     } catch { /* The store publishes the request error. */ }
   };
 }
