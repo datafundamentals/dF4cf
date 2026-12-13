@@ -33,12 +33,22 @@ interface D1Database {
 interface R2ObjectBody {
   body: ReadableStream;
   httpMetadata?: {contentType?: string};
+  customMetadata?: Record<string, string>;
+}
+
+interface R2ListedObject {
+  key: string;
+  size: number;
+  uploaded?: Date;
+  httpMetadata?: {contentType?: string};
+  customMetadata?: Record<string, string>;
 }
 
 interface R2Bucket {
   put(key: string, value: ArrayBuffer | ReadableStream, options?: unknown): Promise<unknown>;
   get(key: string): Promise<R2ObjectBody | null>;
   delete(key: string): Promise<void>;
+  list?(options?: {prefix?: string; include?: string[]}): Promise<{objects: R2ListedObject[]}>;
 }
 
 interface KVNamespaceListResult {
@@ -159,6 +169,20 @@ export async function handleRequest(
       return await updateExampleKvCrud(request, env.EXAMPLE_KV, decodeURIComponent(exampleKvMatch[1]));
     if (exampleKvMatch && request.method === 'DELETE')
       return await deleteExampleKvCrud(env.EXAMPLE_KV, decodeURIComponent(exampleKvMatch[1]));
+
+    if (url.pathname === '/api/example-storage-crd' && request.method === 'GET')
+      return await listExampleStorageCrd(env.PHOTOS);
+    if (url.pathname === '/api/example-storage-crd' && request.method === 'POST')
+      return await createExampleStorageCrd(request, env.PHOTOS);
+    const exampleStorageBlobMatch = url.pathname.match(/^\/api\/example-storage-crd\/blob\/(.+)$/);
+    if (exampleStorageBlobMatch && request.method === 'GET')
+      return await getExampleStorageBlob(env.PHOTOS, decodeURIComponent(exampleStorageBlobMatch[1]));
+    const exampleStorageDeleteMatch = url.pathname.match(/^\/api\/example-storage-crd\/(.+)$/);
+    if (exampleStorageDeleteMatch && request.method === 'DELETE')
+      return await deleteExampleStorageCrd(
+        env.PHOTOS,
+        decodeURIComponent(exampleStorageDeleteMatch[1])
+      );
 
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {
@@ -859,5 +883,97 @@ async function deleteExampleKvCrud(kv: KVNamespace | undefined, id: string): Pro
   const existing = await store.get<ExampleKvRecord>(`${EXAMPLE_KV_PREFIX}${id}`, 'json');
   if (!existing) throw new HttpError(404, 'example-kv-crud-not-found');
   await store.delete(`${EXAMPLE_KV_PREFIX}${id}`);
+  return jsonResponse({success: true, deleted: true});
+}
+
+const EXAMPLE_STORAGE_PREFIX = 'example-storage/';
+
+function storageBlobUrl(key: string): string {
+  return `/api/example-storage-crd/blob/${encodeURIComponent(key)}`;
+}
+
+function sanitizeFileName(name: string): string {
+  return name.replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/^-|-$/g, '').slice(0, 80) || 'blob';
+}
+
+async function listExampleStorageCrd(photos: R2Bucket): Promise<Response> {
+  if (!photos.list) return jsonResponse([]);
+  const listed = await photos.list({
+    prefix: EXAMPLE_STORAGE_PREFIX,
+    include: ['httpMetadata', 'customMetadata'],
+  });
+  const items = listed.objects
+    .map((entry) => {
+      const fileName =
+        entry.customMetadata?.fileName ??
+        entry.key.slice(EXAMPLE_STORAGE_PREFIX.length).replace(/^[0-9a-f-]+-/, '');
+      return {
+        key: entry.key,
+        fileName,
+        contentType: entry.httpMetadata?.contentType ?? 'application/octet-stream',
+        size: entry.size,
+        uploadedAt: entry.uploaded ? Math.floor(entry.uploaded.getTime() / 1000) : 0,
+        downloadUrl: storageBlobUrl(entry.key),
+      };
+    })
+    .sort((a, b) => b.uploadedAt - a.uploadedAt);
+  return jsonResponse(items);
+}
+
+async function createExampleStorageCrd(request: Request, photos: R2Bucket): Promise<Response> {
+  const form = await request.formData();
+  const file = form.get('file');
+  if (!(file instanceof File) || file.size === 0) throw new HttpError(400, 'file-required');
+  if (file.size > PHOTO_LIMIT_BYTES) throw new HttpError(413, 'file-too-large');
+
+  const safeName = sanitizeFileName(file.name);
+  const key = `${EXAMPLE_STORAGE_PREFIX}${crypto.randomUUID()}-${safeName}`;
+  const contentType = file.type || 'application/octet-stream';
+  const uploadedAt = Math.floor(Date.now() / 1000);
+  await photos.put(key, await file.arrayBuffer(), {
+    httpMetadata: {contentType},
+    customMetadata: {fileName: file.name},
+  });
+  const downloadUrl = storageBlobUrl(key);
+  return jsonResponse(
+    {
+      downloadUrl,
+      storagePath: key,
+      record: {
+        key,
+        fileName: file.name,
+        contentType,
+        size: file.size,
+        uploadedAt,
+        downloadUrl,
+      },
+    },
+    201
+  );
+}
+
+async function getExampleStorageBlob(photos: R2Bucket, key: string): Promise<Response> {
+  if (!key.startsWith(EXAMPLE_STORAGE_PREFIX)) {
+    throw new HttpError(400, 'invalid-storage-key');
+  }
+  const object = await photos.get(key);
+  if (!object) throw new HttpError(404, 'storage-blob-not-found');
+  const fileName = object.customMetadata?.fileName ?? sanitizeFileName(key.slice(EXAMPLE_STORAGE_PREFIX.length));
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      'Cache-Control': 'private, max-age=60',
+      'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
+      'Content-Disposition': `inline; filename="${fileName.replace(/"/g, '')}"`,
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+async function deleteExampleStorageCrd(photos: R2Bucket, key: string): Promise<Response> {
+  if (!key.startsWith(EXAMPLE_STORAGE_PREFIX)) {
+    throw new HttpError(400, 'invalid-storage-key');
+  }
+  await photos.delete(key);
   return jsonResponse({success: true, deleted: true});
 }

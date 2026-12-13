@@ -18,6 +18,7 @@ import {
   deleteBucket,
   deleteExampleKvCrud,
   deleteExampleSqlCrud,
+  deleteExampleStorageCrd,
   deleteLocation,
   deletePart,
   deleteTag,
@@ -26,6 +27,7 @@ import {
   loadAppTemplate,
   loadExampleKvCrud,
   loadExampleSqlCrud,
+  loadExampleStorageCrd,
   moveBucket,
   updatePart,
   updateBucket,
@@ -36,6 +38,7 @@ import {
 } from '@df/state';
 import '@df/ui-lit/df-example-sql-crud';
 import '@df/ui-lit/df-example-kv-crud';
+import '@df/ui-lit/df-example-storage-crd';
 import './app-template-panels.js';
 import './bucket-record-manager.js';
 import './part-edit-dialog.js';
@@ -70,6 +73,7 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
       void loadAppTemplate();
       void loadExampleSqlCrud();
       void loadExampleKvCrud();
+      void loadExampleStorageCrd();
     }
   };
 
@@ -103,6 +107,10 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
         @df-example-kv-crud-update=${this.editExampleKvCrud}
         @df-example-kv-crud-delete=${this.removeExampleKvCrud}
       ></df-example-kv-crud>
+      <df-example-storage-crd
+        @df-example-storage-crd-refresh=${this.refreshExampleStorageCrd}
+        @df-example-storage-crd-delete=${this.removeExampleStorageCrd}
+      ></df-example-storage-crd>
       <div class="workspace">
         <div class="column">
           <bucket-intake-panel @df-app-template-intake=${this.saveIntake}></bucket-intake-panel>
@@ -300,6 +308,18 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
   ): Promise<void> => {
     try {
       await deleteExampleKvCrud(event.detail.id);
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private refreshExampleStorageCrd = async (): Promise<void> => {
+    await loadExampleStorageCrd();
+  };
+
+  private removeExampleStorageCrd = async (
+    event: CustomEvent<{key: string}>
+  ): Promise<void> => {
+    try {
+      await deleteExampleStorageCrd(event.detail.key);
     } catch { /* The store publishes the request error. */ }
   };
 }

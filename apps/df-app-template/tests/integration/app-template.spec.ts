@@ -23,6 +23,9 @@ test('loads behind Access and submits multi-tag search filters', async ({page}) 
   await page.route(/\/api\/example-kv-crud(\/|$)/, async (route) => {
     await route.fulfill({json: []});
   });
+  await page.route(/\/api\/example-storage-crd(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
   await page.route('**/api/parts**', async (route) => {
     partSearches.push(new URL(route.request().url()));
     await route.fulfill({json: [
@@ -65,6 +68,9 @@ test('accepts a desktop image drop for part intake', async ({page}) => {
     await route.fulfill({json: []});
   });
   await page.route(/\/api\/example-kv-crud(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
+  await page.route(/\/api\/example-storage-crd(\/|$)/, async (route) => {
     await route.fulfill({json: []});
   });
   await page.route('**/api/locations', async (route) => { await route.fulfill({json: []}); });
@@ -110,6 +116,9 @@ test('edits storage records, manages tags, blocks unsafe deletes, and deletes a 
     await route.fulfill({json: []});
   });
   await page.route(/\/api\/example-kv-crud(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
+  await page.route(/\/api\/example-storage-crd(\/|$)/, async (route) => {
     await route.fulfill({json: []});
   });
   await page.route('**/api/locations', async (route) => {
@@ -242,6 +251,9 @@ test('supports myExampleSQL_CRUD create, read, update, and delete at top of view
     await route.fulfill({json: []});
   });
   await page.route(/\/api\/example-kv-crud(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
+  await page.route(/\/api\/example-storage-crd(\/|$)/, async (route) => {
     await route.fulfill({json: []});
   });
   await page.route('**/api/locations', async (route) => { await route.fulfill({json: []}); });
@@ -394,4 +406,108 @@ test('supports myExampleKV_CRUD create, read, update, and delete below SQL CRUD'
   const updatedRow = kvCrud.locator('li').filter({hasText: 'Updated KV Row'});
   await updatedRow.getByRole('button', {name: 'Delete'}).click();
   await expect(kvCrud.getByText('Updated KV Row')).toBeHidden();
+});
+
+test('supports myExampleStorage_CRD upload, retrieve, and delete via df-upload-link (no update)', async ({page}) => {
+  const pngBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAEklEQVR42mNk+M9QzwAEjDAGACcEAf8M4w2WAAAAAElFTkSuQmCC',
+    'base64'
+  );
+  let blobs = [
+    {
+      key: 'example-storage/1-seeded.png',
+      fileName: 'seeded.png',
+      contentType: 'image/png',
+      size: pngBytes.byteLength,
+      uploadedAt: 100,
+      downloadUrl: '/api/example-storage-crd/blob/example-storage%2F1-seeded.png',
+    },
+  ];
+  await page.route('**/cf-auth/_protected/whoami', async (route) => {
+    await route.fulfill({json: {email: 'owner@example.com', sub: 'owner-1'}});
+  });
+  await page.route('**/api/locations', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/buckets', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/tags', async (route) => { await route.fulfill({json: []}); });
+  await page.route('**/api/parts**', async (route) => { await route.fulfill({json: []}); });
+  await page.route(/\/api\/example-sql-crud(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
+  await page.route(/\/api\/example-kv-crud(\/|$)/, async (route) => {
+    await route.fulfill({json: []});
+  });
+  await page.route(/\/api\/example-storage-crd(\/|$)/, async (route) => {
+    const url = new URL(route.request().url());
+    const method = route.request().method();
+    if (url.pathname.startsWith('/api/example-storage-crd/blob/') && method === 'GET') {
+      await route.fulfill({
+        status: 200,
+        contentType: 'image/png',
+        body: pngBytes,
+      });
+      return;
+    }
+    if (method === 'GET') {
+      await route.fulfill({json: blobs});
+      return;
+    }
+    if (method === 'POST') {
+      const created = {
+        key: 'example-storage/2-uploaded.png',
+        fileName: 'uploaded.png',
+        contentType: 'image/png',
+        size: pngBytes.byteLength,
+        uploadedAt: 200,
+        downloadUrl: '/api/example-storage-crd/blob/example-storage%2F2-uploaded.png',
+      };
+      blobs = [created, ...blobs];
+      await route.fulfill({
+        status: 201,
+        json: {
+          downloadUrl: created.downloadUrl,
+          storagePath: created.key,
+          record: created,
+        },
+      });
+      return;
+    }
+    if (method === 'DELETE') {
+      const key = decodeURIComponent(url.pathname.slice('/api/example-storage-crd/'.length));
+      blobs = blobs.filter((blob) => blob.key !== key);
+      await route.fulfill({json: {success: true, deleted: true}});
+      return;
+    }
+    await route.fulfill({status: 405, json: {error: 'method-not-allowed'}});
+  });
+
+  await page.goto('/');
+  const kvCrud = page.locator('df-example-kv-crud');
+  const storageCrd = page.locator('df-example-storage-crd');
+  const workspace = page.locator('df-app-template .workspace');
+
+  await expect(storageCrd.getByRole('heading', {name: 'myExampleStorage_CRD'})).toBeVisible();
+  await expect(storageCrd.getByText('seeded.png')).toBeVisible();
+  await expect(storageCrd.locator('img[alt="seeded.png"]')).toBeVisible();
+  await expect(storageCrd.locator('df-example-storage-crd-list').getByRole('button', {name: 'Edit'})).toHaveCount(0);
+
+  const kvBox = await kvCrud.boundingBox();
+  const storageBox = await storageCrd.boundingBox();
+  const workspaceBox = await workspace.boundingBox();
+  expect(kvBox && storageBox && workspaceBox).toBeTruthy();
+  expect(storageBox!.y).toBeGreaterThan(kvBox!.y);
+  expect(workspaceBox!.y).toBeGreaterThan(storageBox!.y);
+
+  const uploadLink = storageCrd.locator('df-upload-link');
+  await uploadLink.locator('df-segmented-button').getByRole('radio').nth(1).click();
+  await uploadLink.locator('input[type="file"]').setInputFiles({
+    name: 'uploaded.png',
+    mimeType: 'image/png',
+    buffer: pngBytes,
+  });
+
+  const uploadedRow = storageCrd.locator('li').filter({hasText: 'uploaded.png'});
+  await expect(uploadedRow).toBeVisible();
+  await expect(uploadedRow.getByRole('link', {name: 'Download'})).toBeVisible();
+  await uploadedRow.getByRole('button', {name: 'Delete'}).click();
+  await expect(uploadedRow).toBeHidden();
 });

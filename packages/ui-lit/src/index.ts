@@ -18,3 +18,5 @@ export * from './df-example-sql-crud.js';
 export * from './df-example-kv-crud-form.js';
 export * from './df-example-kv-crud-list.js';
 export * from './df-example-kv-crud.js';
+export * from './df-example-storage-crd-list.js';
+export * from './df-example-storage-crd.js';

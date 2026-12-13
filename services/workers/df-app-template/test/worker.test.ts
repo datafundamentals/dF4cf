@@ -342,4 +342,87 @@ describe('record deletion safeguards', () => {
     expect(deleteRes.status).toBe(200);
     expect(await deleteRes.json()).toEqual({success: true, deleted: true});
   });
+
+  it('supports Storage CRD upload, list, retrieve, and delete (no update)', async () => {
+    const blobs = new Map<
+      string,
+      {bytes: ArrayBuffer; contentType: string; fileName: string}
+    >();
+    const photos = {
+      put: vi.fn(
+        async (
+          key: string,
+          value: ArrayBuffer,
+          options?: {httpMetadata?: {contentType?: string}; customMetadata?: Record<string, string>}
+        ) => {
+          blobs.set(key, {
+            bytes: value,
+            contentType: options?.httpMetadata?.contentType ?? 'application/octet-stream',
+            fileName: options?.customMetadata?.fileName ?? 'blob',
+          });
+        }
+      ),
+      list: vi.fn(async () => ({
+        objects: Array.from(blobs.entries()).map(([key, item]) => ({
+          key,
+          size: item.bytes.byteLength,
+          uploaded: new Date(100_000),
+          httpMetadata: {contentType: item.contentType},
+          customMetadata: {fileName: item.fileName},
+        })),
+      })),
+      get: vi.fn(async (key: string) => {
+        const entry = blobs.get(key);
+        if (!entry) return null;
+        return {
+          body: new ReadableStream({
+            start(controller) {
+              controller.enqueue(new Uint8Array(entry.bytes));
+              controller.close();
+            },
+          }),
+          httpMetadata: {contentType: entry.contentType},
+          customMetadata: {fileName: entry.fileName},
+        };
+      }),
+      delete: vi.fn(async (key: string) => {
+        blobs.delete(key);
+      }),
+    };
+    const env = {...testEnv('owner@example.com'), PHOTOS: photos as never};
+
+    const form = new FormData();
+    form.append('file', new File([new Uint8Array([137, 80, 78, 71])], 'sample.png', {type: 'image/png'}));
+    const createRes = await handleRequest(
+      new Request('https://example.com/api/example-storage-crd', {
+        method: 'POST',
+        body: form,
+      }),
+      env,
+      owner
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {storagePath: string; downloadUrl: string};
+    expect(created.storagePath).toContain('example-storage/');
+
+    const listRes = await handleRequest(request('/api/example-storage-crd'), env, owner);
+    expect(listRes.status).toBe(200);
+    expect(await listRes.json()).toHaveLength(1);
+
+    const getRes = await handleRequest(request(created.downloadUrl), env, owner);
+    expect(getRes.status).toBe(200);
+    expect(getRes.headers.get('Content-Type')).toBe('image/png');
+
+    const deleteRes = await handleRequest(
+      new Request(
+        `https://example.com/api/example-storage-crd/${encodeURIComponent(created.storagePath)}`,
+        {method: 'DELETE'}
+      ),
+      env,
+      owner
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(await deleteRes.json()).toEqual({success: true, deleted: true});
+    expect(blobs.size).toBe(0);
+  });
 });
