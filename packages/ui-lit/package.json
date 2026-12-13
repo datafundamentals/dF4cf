@@ -21,7 +21,13 @@
     "./df-example-sql-crud-form": "./dist/df-example-sql-crud-form.js",
     "./df-example-sql-crud-form.js": "./dist/df-example-sql-crud-form.js",
     "./df-example-sql-crud-list": "./dist/df-example-sql-crud-list.js",
-    "./df-example-sql-crud-list.js": "./dist/df-example-sql-crud-list.js"
+    "./df-example-sql-crud-list.js": "./dist/df-example-sql-crud-list.js",
+    "./df-example-kv-crud": "./dist/df-example-kv-crud.js",
+    "./df-example-kv-crud.js": "./dist/df-example-kv-crud.js",
+    "./df-example-kv-crud-form": "./dist/df-example-kv-crud-form.js",
+    "./df-example-kv-crud-form.js": "./dist/df-example-kv-crud-form.js",
+    "./df-example-kv-crud-list": "./dist/df-example-kv-crud-list.js",
+    "./df-example-kv-crud-list.js": "./dist/df-example-kv-crud-list.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json && rollup -c",

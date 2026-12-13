@@ -1,6 +1,7 @@
 import './configure-backend.js';
 import '@df/ui-lit/df-standard-pioneer-auth-wrapper';
 import '@df/ui-lit/df-example-sql-crud';
+import '@df/ui-lit/df-example-kv-crud';
 import './app-template-panels.js';
 import './bucket-record-manager.js';
 import './df-app-template.js';

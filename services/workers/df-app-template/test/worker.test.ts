@@ -281,4 +281,65 @@ describe('record deletion safeguards', () => {
     expect(deleteRes.status).toBe(200);
     expect(await deleteRes.json()).toEqual({success: true, deleted: true});
   });
+
+  it('supports KV CRUD list, create, update, and delete for example-kv-crud', async () => {
+    const kvData = new Map<string, string>();
+    const kv = {
+      list: vi.fn(async ({prefix = ''}: {prefix?: string} = {}) => ({
+        keys: Array.from(kvData.keys())
+          .filter((name) => name.startsWith(prefix))
+          .map((name) => ({name})),
+      })),
+      get: vi.fn(async (key: string, type?: 'json') => {
+        const raw = kvData.get(key) ?? null;
+        if (!raw) return null;
+        return type === 'json' ? JSON.parse(raw) : raw;
+      }),
+      put: vi.fn(async (key: string, value: string) => {
+        kvData.set(key, value);
+      }),
+      delete: vi.fn(async (key: string) => {
+        kvData.delete(key);
+      }),
+    };
+    const env = {...testEnv('owner@example.com'), EXAMPLE_KV: kv as never};
+
+    const createRes = await handleRequest(
+      new Request('https://example.com/api/example-kv-crud', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: 'Check KV', notes: 'Stored in KV'}),
+      }),
+      env,
+      owner
+    );
+    expect(createRes.status).toBe(201);
+    const created = (await createRes.json()) as {id: string; title: string; created_by: string};
+    expect(created.title).toBe('Check KV');
+    expect(created.created_by).toBe('owner@example.com');
+
+    const listRes = await handleRequest(request('/api/example-kv-crud'), env, owner);
+    expect(listRes.status).toBe(200);
+    expect(await listRes.json()).toHaveLength(1);
+
+    const updateRes = await handleRequest(
+      new Request(`https://example.com/api/example-kv-crud/${created.id}`, {
+        method: 'PATCH',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({title: 'Updated KV', notes: 'Updated note'}),
+      }),
+      env,
+      owner
+    );
+    expect(updateRes.status).toBe(200);
+    expect(await updateRes.json()).toMatchObject({id: created.id, title: 'Updated KV'});
+
+    const deleteRes = await handleRequest(
+      new Request(`https://example.com/api/example-kv-crud/${created.id}`, {method: 'DELETE'}),
+      env,
+      owner
+    );
+    expect(deleteRes.status).toBe(200);
+    expect(await deleteRes.json()).toEqual({success: true, deleted: true});
+  });
 });

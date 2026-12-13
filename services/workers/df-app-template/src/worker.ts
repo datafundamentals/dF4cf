@@ -41,9 +41,22 @@ interface R2Bucket {
   delete(key: string): Promise<void>;
 }
 
+interface KVNamespaceListResult {
+  keys: Array<{name: string}>;
+}
+
+interface KVNamespace {
+  get<T = unknown>(key: string, type: 'json'): Promise<T | null>;
+  get(key: string): Promise<string | null>;
+  put(key: string, value: string): Promise<void>;
+  delete(key: string): Promise<void>;
+  list(options?: {prefix?: string}): Promise<KVNamespaceListResult>;
+}
+
 export interface WorkerEnv {
   DB: D1Database;
   PHOTOS: R2Bucket;
+  EXAMPLE_KV?: KVNamespace;
   ALLOWED_USERS: string;
 }
 
@@ -136,6 +149,16 @@ export async function handleRequest(
       return await updateExampleSqlCrud(request, env.DB, decodeURIComponent(exampleCrudMatch[1]));
     if (exampleCrudMatch && request.method === 'DELETE')
       return await deleteExampleSqlCrud(env.DB, decodeURIComponent(exampleCrudMatch[1]));
+
+    if (url.pathname === '/api/example-kv-crud' && request.method === 'GET')
+      return await listExampleKvCrud(env.EXAMPLE_KV);
+    if (url.pathname === '/api/example-kv-crud' && request.method === 'POST')
+      return await createExampleKvCrud(request, env.EXAMPLE_KV, identity);
+    const exampleKvMatch = url.pathname.match(/^\/api\/example-kv-crud\/([^/]+)$/);
+    if (exampleKvMatch && request.method === 'PATCH')
+      return await updateExampleKvCrud(request, env.EXAMPLE_KV, decodeURIComponent(exampleKvMatch[1]));
+    if (exampleKvMatch && request.method === 'DELETE')
+      return await deleteExampleKvCrud(env.EXAMPLE_KV, decodeURIComponent(exampleKvMatch[1]));
 
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {
@@ -756,5 +779,85 @@ async function updateExampleSqlCrud(
 async function deleteExampleSqlCrud(db: D1Database, id: string): Promise<Response> {
   const result = await db.prepare('DELETE FROM example_sql_crud WHERE id = ?').bind(id).run();
   if (!result.meta?.changes) throw new HttpError(404, 'example-sql-crud-not-found');
+  return jsonResponse({success: true, deleted: true});
+}
+
+const EXAMPLE_KV_PREFIX = 'item:';
+
+interface ExampleKvRecord {
+  id: string;
+  title: string;
+  notes: string;
+  created_by: string;
+  created_at: number;
+  updated_at: number;
+}
+
+function requireExampleKv(kv?: KVNamespace): KVNamespace {
+  if (!kv) throw new HttpError(503, 'example-kv-not-configured');
+  return kv;
+}
+
+async function listExampleKvCrud(kv?: KVNamespace): Promise<Response> {
+  const store = requireExampleKv(kv);
+  const {keys} = await store.list({prefix: EXAMPLE_KV_PREFIX});
+  const records = await Promise.all(
+    keys.map((entry) => store.get<ExampleKvRecord>(entry.name, 'json'))
+  );
+  const items = records
+    .filter((record): record is ExampleKvRecord => record !== null)
+    .sort((a, b) => b.updated_at - a.updated_at || b.created_at - a.created_at);
+  return jsonResponse(items);
+}
+
+async function createExampleKvCrud(
+  request: Request,
+  kv: KVNamespace | undefined,
+  identity: string
+): Promise<Response> {
+  const store = requireExampleKv(kv);
+  const body = await jsonBody(request);
+  const title = text(body.title, 'title', 1, 120);
+  const notes = optionalText(body.notes, 500) ?? '';
+  const id = crypto.randomUUID();
+  const now = Math.floor(Date.now() / 1000);
+  const record: ExampleKvRecord = {
+    id,
+    title,
+    notes,
+    created_by: identity,
+    created_at: now,
+    updated_at: now,
+  };
+  await store.put(`${EXAMPLE_KV_PREFIX}${id}`, JSON.stringify(record));
+  return jsonResponse(record, 201);
+}
+
+async function updateExampleKvCrud(
+  request: Request,
+  kv: KVNamespace | undefined,
+  id: string
+): Promise<Response> {
+  const store = requireExampleKv(kv);
+  const existing = await store.get<ExampleKvRecord>(`${EXAMPLE_KV_PREFIX}${id}`, 'json');
+  if (!existing) throw new HttpError(404, 'example-kv-crud-not-found');
+  const body = await jsonBody(request);
+  const title = text(body.title, 'title', 1, 120);
+  const notes = optionalText(body.notes, 500) ?? '';
+  const updated: ExampleKvRecord = {
+    ...existing,
+    title,
+    notes,
+    updated_at: Math.floor(Date.now() / 1000),
+  };
+  await store.put(`${EXAMPLE_KV_PREFIX}${id}`, JSON.stringify(updated));
+  return jsonResponse(updated);
+}
+
+async function deleteExampleKvCrud(kv: KVNamespace | undefined, id: string): Promise<Response> {
+  const store = requireExampleKv(kv);
+  const existing = await store.get<ExampleKvRecord>(`${EXAMPLE_KV_PREFIX}${id}`, 'json');
+  if (!existing) throw new HttpError(404, 'example-kv-crud-not-found');
+  await store.delete(`${EXAMPLE_KV_PREFIX}${id}`);
   return jsonResponse({success: true, deleted: true});
 }

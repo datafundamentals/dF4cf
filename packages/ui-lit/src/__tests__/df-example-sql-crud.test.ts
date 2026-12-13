@@ -1,5 +1,24 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 import {loadExampleSqlCrud} from '@df/state';
+
+if (typeof HTMLElement.prototype.attachInternals !== 'function') {
+  HTMLElement.prototype.attachInternals = () =>
+    ({
+      setFormValue: vi.fn(),
+      setValidity: vi.fn(),
+      checkValidity: () => true,
+      reportValidity: () => true,
+      form: null,
+      validity: {} as ValidityState,
+      validationMessage: '',
+      willValidate: false,
+      shadowRoot: null,
+      labels: [] as unknown as NodeListOf<HTMLLabelElement>,
+      role: null,
+      states: new Set(),
+    }) as unknown as ElementInternals;
+}
+
 import '../df-example-sql-crud.js';
 import type {DfExampleSqlCrud} from '../df-example-sql-crud.js';
 

@@ -2,6 +2,8 @@ import {SignalWatcher} from '@lit-labs/signals';
 import {css, html, LitElement, nothing} from 'lit';
 import {customElement, state} from 'lit/decorators.js';
 import type {
+  ExampleKvCrudCreateInput,
+  ExampleKvCrudUpdateInput,
   ExampleSqlCrudCreateInput,
   ExampleSqlCrudUpdateInput,
   InventoryPart,
@@ -9,10 +11,12 @@ import type {
 import {
   appTemplateState,
   createBucket,
+  createExampleKvCrud,
   createExampleSqlCrud,
   createLocation,
   createTag,
   deleteBucket,
+  deleteExampleKvCrud,
   deleteExampleSqlCrud,
   deleteLocation,
   deletePart,
@@ -20,15 +24,18 @@ import {
   decrementPart,
   intakePart,
   loadAppTemplate,
+  loadExampleKvCrud,
   loadExampleSqlCrud,
   moveBucket,
   updatePart,
   updateBucket,
+  updateExampleKvCrud,
   updateExampleSqlCrud,
   updateLocation,
   updateTag,
 } from '@df/state';
 import '@df/ui-lit/df-example-sql-crud';
+import '@df/ui-lit/df-example-kv-crud';
 import './app-template-panels.js';
 import './bucket-record-manager.js';
 import './part-edit-dialog.js';
@@ -62,6 +69,7 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
     if (detail?.newValue) {
       void loadAppTemplate();
       void loadExampleSqlCrud();
+      void loadExampleKvCrud();
     }
   };
 
@@ -89,6 +97,12 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
         @df-example-sql-crud-update=${this.editExampleCrud}
         @df-example-sql-crud-delete=${this.removeExampleCrud}
       ></df-example-sql-crud>
+      <df-example-kv-crud
+        @df-example-kv-crud-refresh=${this.refreshExampleKvCrud}
+        @df-example-kv-crud-create=${this.addExampleKvCrud}
+        @df-example-kv-crud-update=${this.editExampleKvCrud}
+        @df-example-kv-crud-delete=${this.removeExampleKvCrud}
+      ></df-example-kv-crud>
       <div class="workspace">
         <div class="column">
           <bucket-intake-panel @df-app-template-intake=${this.saveIntake}></bucket-intake-panel>
@@ -256,6 +270,36 @@ export class AppTemplateApp extends SignalWatcher(LitElement) {
   ): Promise<void> => {
     try {
       await deleteExampleSqlCrud(event.detail.id);
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private refreshExampleKvCrud = async (): Promise<void> => {
+    await loadExampleKvCrud();
+  };
+
+  private addExampleKvCrud = async (
+    event: CustomEvent<ExampleKvCrudCreateInput>
+  ): Promise<void> => {
+    try {
+      await createExampleKvCrud(event.detail);
+      this.renderRoot.querySelector('df-example-kv-crud')?.resetForm();
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private editExampleKvCrud = async (
+    event: CustomEvent<ExampleKvCrudUpdateInput>
+  ): Promise<void> => {
+    try {
+      await updateExampleKvCrud(event.detail);
+      this.renderRoot.querySelector('df-example-kv-crud')?.resetForm();
+    } catch { /* The store publishes the request error. */ }
+  };
+
+  private removeExampleKvCrud = async (
+    event: CustomEvent<{id: string}>
+  ): Promise<void> => {
+    try {
+      await deleteExampleKvCrud(event.detail.id);
     } catch { /* The store publishes the request error. */ }
   };
 }
