@@ -31,20 +31,26 @@ how spec-only MD3 patterns are built here.
   pnpm --filter @df/state run build
   pnpm --filter @df/ui-lit run build
   ```
-- **Where code belongs:**
+- **Where code belongs (strict separation of containers vs. widgets):**
   | Kind | Location | Import as |
   |---|---|---|
   | Shared types/interfaces | `packages/types/src/` | `@df/types` |
   | Signals + stores (all side effects) | `packages/state/src/stores/`, `packages/state/src/utils/` | `@df/state` |
-  | Reusable UI components | `packages/ui-lit/src/` | `@df/ui-lit` or `@df/ui-lit/<component>` |
-  | App-specific code | `apps/df-app-template/src/` | relative imports |
+  | **All UI widgets & reusable components** | `packages/ui-lit/src/` | `@df/ui-lit` or `@df/ui-lit/<component>` |
+  | **Top-level app container & bootstrap only** | `apps/<app>/src/` (e.g., `apps/df-app-template/src/`) | relative imports (only `main.ts`, `configure-backend.ts`, and `<app-name>.ts`) |
   | Backend (servers) | `services/workers/*` | never imported by browser code |
   | Build/deploy/maintenance scripts | `tools/*` (each a pnpm workspace) | run via root `package.json` scripts or `pnpm --filter` |
+- **Container vs. widget rule (mandatory):** `apps/<app>/src/` is strictly limited to the single
+  top-level app container element (e.g., `<df-app-template>`), the `main.ts` entry point, and
+  app-level bootstrap/configuration (`configure-backend.ts`). **Never** place individual UI widgets,
+  panels, cards, dialogs, forms, or managers inside `apps/<app>/src/`. Every UI widget belongs in
+  `packages/ui-lit/src/` so that virtually all UI widgets are built, exported, and treated as
+  reusable, composable components—even if initially used by only one app.
 - **No root `scripts/` directory.** All meta-code lives in `tools/`.
-- **Export checklist when adding a shared component:** export the type from
-  `packages/types/src/index.ts`, the store from `packages/state/src/index.ts`, the component from
-  `packages/ui-lit/src/index.ts`, AND add the subpath to `packages/ui-lit/package.json` `exports`.
-  Then rebuild in dependency order.
+- **Export checklist when adding any UI widget (`packages/ui-lit/src/`):** export its types from
+  `packages/types/src/index.ts`, its store (if any) from `packages/state/src/index.ts`, the
+  component from `packages/ui-lit/src/index.ts`, AND add the subpath to
+  `packages/ui-lit/package.json` `exports`. Then rebuild in dependency order.
 
 ## 2. Language and Component Framework
 
@@ -62,7 +68,8 @@ how spec-only MD3 patterns are built here.
 - **File naming:** custom elements `kebab-case.ts` matching the tag name; utilities
   `kebab-case.ts`; types `kebab-case.types.ts`; configs follow ecosystem conventions.
 - **Size limits:** keep components under ~200 lines; split responsibilities before 300.
-  Prefer many small, nameable components over one monolith; when in doubt, create a new component.
+  Prefer many small, nameable components over one monolith; when in doubt, create a new component
+  in `packages/ui-lit/src/` (never as extra widget files inside `apps/<app>/src/`).
 
 ## 3. Signals-First State Architecture (mandatory)
 
@@ -98,8 +105,9 @@ how spec-only MD3 patterns are built here.
   `{detail, bubbles: true, composed: true}` with a typed payload.
 - **Reference implementations in this repo:**
   `packages/ui-lit/src/df-standard-pioneer-auth-wrapper.ts` (auth boundary, SignalWatcher),
+  `packages/ui-lit/src/df-segmented-button.ts` and `packages/ui-lit/src/df-upload-link.ts` (reusable UI widgets),
   `packages/state/src/stores/app-template.store.ts` and `cf-auth.store.ts` (stores),
-  `apps/df-app-template/src/*` (presentation components + event wiring).
+  `apps/df-app-template/src/df-app-template.ts` (top-level app container + event wiring).
 
 ## 4. Lit Implementation Rules
 
@@ -218,10 +226,15 @@ how spec-only MD3 patterns are built here.
 
 ### 6.2 `<df-app-template>` (`apps/df-app-template`)
 
-- Physical-parts inventory UI: locations → buckets → parts, with tags, photo intake, search,
-  record management. Entry point `src/main.ts` imports, in order: `configure-backend.js`,
-  `@df/ui-lit/df-standard-pioneer-auth-wrapper`, the panel/manager/dialog components, then
-  `df-app-template.js`, and injects global styles + MD3 tokens.
+- **Top-level container only:** `apps/df-app-template/src/` is the app shell/container
+  (`df-app-template.ts`), entry point (`main.ts`), and backend bootstrap (`configure-backend.ts`).
+  All reusable UI widgets (panels, managers, dialogs, forms, cards) belong in `packages/ui-lit/src/`
+  and are imported from `@df/ui-lit/...`, not authored inside `apps/df-app-template/src/`.
+  *(Note: any legacy sub-component files currently in `apps/df-app-template/src/` are slated for
+  removal and must not be copied or extended as a pattern.)*
+- Entry point `src/main.ts` imports, in order: `configure-backend.js`,
+  `@df/ui-lit/df-standard-pioneer-auth-wrapper`, any `@df/ui-lit/*` widgets used by the shell,
+  then `df-app-template.js`, and injects global styles + MD3 tokens.
 - Backend origin resolution: `src/configure-backend.ts` sets
   `window.__DF_APP_TEMPLATE_CONFIG__ = {backendOrigin: import.meta.env.VITE_APP_TEMPLATE_BACKEND_ORIGIN || window.location.origin}`.
   All store requests go through `resolveBackendUrl()`
@@ -401,24 +414,27 @@ pnpm validate:app-template-profile              # deployment profile schema chec
 
 ## 12. Common Pitfalls (ranked by frequency of damage)
 
-1. **Property shadowing** — forgetting `declare` with `@property`/`@state` → component renders empty.
-2. **Side effects in components** — fetch/mutation belongs in `@df/state` stores only.
-3. **Direct `@material/web` imports** — causes duplicate `CustomElementRegistry` registration;
+1. **Putting UI widgets in `apps/*/src/` instead of `packages/ui-lit/src/`** — `apps/<app>/src/`
+   is strictly for the top-level app container, `main.ts`, and `configure-backend.ts`; every UI
+   widget belongs in `packages/ui-lit/src/` to enforce componentization and reuse.
+2. **Property shadowing** — forgetting `declare` with `@property`/`@state` → component renders empty.
+3. **Side effects in components** — fetch/mutation belongs in `@df/state` stores only.
+4. **Direct `@material/web` imports** — causes duplicate `CustomElementRegistry` registration;
    only `material-design-init.ts` imports MD3.
-4. **Treating `@material/web` as the standard instead of the MD3 spec** — native form elements
+5. **Treating `@material/web` as the standard instead of the MD3 spec** — native form elements
    are blocked by lint; use the `<md-*>` equivalent when one exists, and when MD3 specifies a
    pattern that MWC does not ship, implement the spec yourself with a documented exemption (§5
    decision procedure). Never ship a bare native element, and never refuse a pattern merely
    because no `<md-*>` tag exists.
-5. **Wrong build order** — rebuild `types → state → ui-lit` after cross-package changes.
-6. **Missing package export** — new `@df/ui-lit` subpath imports require a `package.json`
+6. **Wrong build order** — rebuild `types → state → ui-lit` after cross-package changes.
+7. **Missing package export** — new `@df/ui-lit` subpath imports require a `package.json`
    `exports` entry, not just an `index.ts` export.
-7. **Duplicate type declarations** — import from `@df/types`; extend, never re-declare.
-8. **Double-loading the wrapper** — never include the standalone wrapper bundle alongside the app
+8. **Duplicate type declarations** — import from `@df/types`; extend, never re-declare.
+9. **Double-loading the wrapper** — never include the standalone wrapper bundle alongside the app
    bundle on one page.
-9. **Trusting browser-supplied identity** — Workers must read identity from the Access binding only.
-10. **Unpinned UI deps** — `@material/web` 2.4.0 + `happy-dom` 20.0.1 must move together (§5).
-11. **Stale docs** — update the workspace README and this guide immediately after changing any
+10. **Trusting browser-supplied identity** — Workers must read identity from the Access binding only.
+11. **Unpinned UI deps** — `@material/web` 2.4.0 + `happy-dom` 20.0.1 must move together (§5).
+12. **Stale docs** — update the workspace README and this guide immediately after changing any
     script or command; verify commands against `package.json` before documenting them.
 
 ---
