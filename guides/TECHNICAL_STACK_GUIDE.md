@@ -1,11 +1,11 @@
-# Technical Stack Guide — Bucket Locator Extraction
+# Technical Stack Guide — App Template
 
 **Audience:** LLM coding agents first, humans second (see `## For Humans Only`).
 **Scope:** The exact technology consumed by the two deployable work products in this repository:
 
 ```html
 <df-standard-pioneer-auth-wrapper headless>
-  <bucket-locator-app></bucket-locator-app>
+  <df-app-template></df-app-template>
 </df-standard-pioneer-auth-wrapper>
 ```
 
@@ -15,7 +15,7 @@ that applies to the technology these two components actually consume is retained
 
 The repository additionally carries two reusable `@df/ui-lit` components that are the canonical
 MD3 spec-only reference implementations (see §5 step 2): `<df-segmented-button>` and
-`<df-upload-link>` (§6.3). They are not part of the Bucket Locator deployable, but they define
+`<df-upload-link>` (§6.3). They are not part of the App Template deployable, but they define
 how spec-only MD3 patterns are built here.
 
 ---
@@ -37,7 +37,7 @@ how spec-only MD3 patterns are built here.
   | Shared types/interfaces | `packages/types/src/` | `@df/types` |
   | Signals + stores (all side effects) | `packages/state/src/stores/`, `packages/state/src/utils/` | `@df/state` |
   | Reusable UI components | `packages/ui-lit/src/` | `@df/ui-lit` or `@df/ui-lit/<component>` |
-  | App-specific code | `apps/df-bucket-locator/src/` | relative imports |
+  | App-specific code | `apps/df-app-template/src/` | relative imports |
   | Backend (servers) | `services/workers/*` | never imported by browser code |
   | Build/deploy/maintenance scripts | `tools/*` (each a pnpm workspace) | run via root `package.json` scripts or `pnpm --filter` |
 - **No root `scripts/` directory.** All meta-code lives in `tools/`.
@@ -74,12 +74,12 @@ how spec-only MD3 patterns are built here.
 - **Component pattern:**
   ```typescript
   import {SignalWatcher} from '@lit-labs/signals';
-  import {bucketLocatorState} from '@df/state';
+  import {appTemplateState} from '@df/state';
 
   @customElement('my-component')
   export class MyComponent extends SignalWatcher(LitElement) {
     override render() {
-      const state = bucketLocatorState.get();
+      const state = appTemplateState.get();
       return html`...`;
     }
   }
@@ -94,12 +94,12 @@ how spec-only MD3 patterns are built here.
 - **Properties (`@property`) are for static configuration only** (variants, labels, identifiers
   like `headless`), never for reactive shared data.
 - **Events relay user intent only.** Naming: `df-[component-name]-[action-type]`, e.g.
-  `df-bucket-locator-intake`, `df-standard-pioneer-auth-wrapper-user-changed`. Always
+  `df-app-template-intake`, `df-standard-pioneer-auth-wrapper-user-changed`. Always
   `{detail, bubbles: true, composed: true}` with a typed payload.
 - **Reference implementations in this repo:**
   `packages/ui-lit/src/df-standard-pioneer-auth-wrapper.ts` (auth boundary, SignalWatcher),
-  `packages/state/src/stores/bucket-locator.store.ts` and `cf-auth.store.ts` (stores),
-  `apps/df-bucket-locator/src/*` (presentation components + event wiring).
+  `packages/state/src/stores/app-template.store.ts` and `cf-auth.store.ts` (stores),
+  `apps/df-app-template/src/*` (presentation components + event wiring).
 
 ## 4. Lit Implementation Rules
 
@@ -209,28 +209,28 @@ how spec-only MD3 patterns are built here.
   `startCfLoginRedirect` from `@df/state` (`cf-auth.store.ts`); user type is `CfUser` from
   `@df/types`.
 - Emits `df-standard-pioneer-auth-wrapper-user-changed` (`detail: {newValue}`) on auth state
-  transitions; `bucket-locator-app` listens on `document` for it to trigger data loading.
+  transitions; `df-app-template` listens on `document` for it to trigger data loading.
 - Auth boundary rule: authentication guards belong in wrappers/host shells like this component,
   never inside presentation components.
 - Standalone bundle: `packages/ui-lit/dist/df-standard-pioneer-auth-wrapper.bundled.js`
   (built by `packages/ui-lit/rollup.config.js`). **Do not** include it on a page that already
-  loads the Bucket Locator app bundle — the app bundle registers the wrapper itself.
+  loads the App Template app bundle — the app bundle registers the wrapper itself.
 
-### 6.2 `<bucket-locator-app>` (`apps/df-bucket-locator`)
+### 6.2 `<df-app-template>` (`apps/df-app-template`)
 
 - Physical-parts inventory UI: locations → buckets → parts, with tags, photo intake, search,
   record management. Entry point `src/main.ts` imports, in order: `configure-backend.js`,
   `@df/ui-lit/df-standard-pioneer-auth-wrapper`, the panel/manager/dialog components, then
-  `bucket-locator-app.js`, and injects global styles + MD3 tokens.
+  `df-app-template.js`, and injects global styles + MD3 tokens.
 - Backend origin resolution: `src/configure-backend.ts` sets
-  `window.__DF_BUCKET_LOCATOR_CONFIG__ = {backendOrigin: import.meta.env.VITE_BUCKET_LOCATOR_BACKEND_ORIGIN || window.location.origin}`.
+  `window.__DF_APP_TEMPLATE_CONFIG__ = {backendOrigin: import.meta.env.VITE_APP_TEMPLATE_BACKEND_ORIGIN || window.location.origin}`.
   All store requests go through `resolveBackendUrl()`
-  (`packages/state/src/utils/bucket-locator-backend-url.ts`), keeping requests same-origin by
+  (`packages/state/src/utils/app-template-backend-url.ts`), keeping requests same-origin by
   default.
 
 ### 6.3 MD3 spec-only reference components (`packages/ui-lit`)
 
-Not part of the Bucket Locator deployable; included as reusable components and as the canonical
+Not part of the App Template deployable; included as reusable components and as the canonical
 examples of §5 step 2 (implementing an MD3-specified pattern that `@material/web` does not ship).
 
 - **`<df-segmented-button>`** — implements the MD3 segmented-button spec
@@ -255,7 +255,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   import {setUploadHandler} from '@df/ui-lit/df-upload-link-store';
 
   setUploadHandler(async (file, uploadIdentifier, onProgress) => {
-    // e.g. POST to a Cloudflare Worker that writes to R2 (mirror the bucket-locator
+    // e.g. POST to a Cloudflare Worker that writes to R2 (mirror the app-template
     // worker's photo pattern), reporting onProgress(0..1) as bytes are sent.
     return {downloadUrl, storagePath};
   });
@@ -270,7 +270,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 ## 7. Backend: Cloudflare Workers (servers live in `services/workers/`)
 
 - **Two Workers, both TypeScript + Wrangler (`wrangler` CLI, `vitest` tests, `tsc --noEmit` build):**
-  - `services/workers/df-bucket-locator` — inventory API on `/api/*`; bindings: **D1** (`DB`,
+  - `services/workers/df-app-template` — inventory API on `/api/*`; bindings: **D1** (`DB`,
     SQL schema in `migrations/0001_initial.sql`) and **R2** (`PHOTOS`, part photos). Failed R2
     deletions are queued in D1 and retried by an hourly scheduled event.
   - `services/workers/df-standard-pioneer-auth` — Access session endpoints:
@@ -280,21 +280,21 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   Cloudflare's Access binding — never a browser-supplied header. Identity responses are `no-store`;
   no tokens or secrets are stored.
 - **Deployment profile is the single source of truth:**
-  `services/workers/df-bucket-locator/deployment/production.json` (schemaVersion 1) defines the
+  `services/workers/df-app-template/deployment/production.json` (schemaVersion 1) defines the
   site origin, account ID, exactly two approved user emails, routes (`/api/*`,
   `/cf-auth/_protected/*`, logout path), Worker names, shared D1/R2 names/IDs, and the local-dev
-  simulated Access identity. `tools/deploy-scripts/src/bucket-locator-deployment-config.mjs`
-  validates it; `run-bucket-locator-worker.mjs` generates per-environment
+  simulated Access identity. `tools/deploy-scripts/src/app-template-deployment-config.mjs`
+  validates it; `run-app-template-worker.mjs` generates per-environment
   `wrangler.generated.jsonc` files from it (gitignored, deleted after use). Never hand-edit
   production hosts/users into `wrangler.jsonc`.
 - **Commands:**
   ```bash
-  pnpm --filter @df/bucket-locator-worker db:migrate:local   # apply D1 migrations locally
-  pnpm --filter @df/bucket-locator-worker dev                # API worker on 127.0.0.1:8788
+  pnpm --filter @df/app-template-worker db:migrate:local   # apply D1 migrations locally
+  pnpm --filter @df/app-template-worker dev                # API worker on 127.0.0.1:8788
   pnpm --filter @df/standard-pioneer-auth-worker dev         # auth worker on 127.0.0.1:8787
-  pnpm validate:bucket-locator-profile                        # non-destructive profile check
-  pnpm --filter @df/bucket-locator-worker preflight           # account/resource preflight
-  pnpm deploy:bucket-locator-workers -- --confirm-access-policy --apply-migrations
+  pnpm validate:app-template-profile                        # non-destructive profile check
+  pnpm --filter @df/app-template-worker preflight           # account/resource preflight
+  pnpm deploy:app-template-workers -- --confirm-access-policy --apply-migrations
   ```
 - **Production prerequisites (account-owner tasks, deployment is blocked until done):** zone
   active and proxied through Cloudflare; Access applications for `<origin>/api/*` and
@@ -306,15 +306,15 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 ## 8. Dev Servers and Local Workflow (Vite)
 
 - Each app exposes `dev` / `start:test` scripts launching **Vite** on a dedicated strict port.
-  `df-bucket-locator` uses **port 4178** and proxies `/api` → `127.0.0.1:8788`,
+  `df-app-template` uses **port 4178** and proxies `/api` → `127.0.0.1:8788`,
   `/cf-auth` and `/cdn-cgi` → `127.0.0.1:8787` (see `vite.config.ts`), so everything is
   same-origin locally.
 - Full local loop:
   ```bash
-  pnpm --filter @df/bucket-locator-worker db:migrate:local
-  pnpm --filter @df/bucket-locator-worker dev
+  pnpm --filter @df/app-template-worker db:migrate:local
+  pnpm --filter @df/app-template-worker dev
   pnpm --filter @df/standard-pioneer-auth-worker dev
-  pnpm --filter @df/df-bucket-locator dev   # http://127.0.0.1:4178
+  pnpm --filter @df/df-app-template dev   # http://127.0.0.1:4178
   ```
 - Environment detection in browser code uses `import.meta.env` (`DEV`/`PROD`/`MODE`); Rollup
   production builds replace `import.meta.env` wholesale (see §9), so only statically replaceable
@@ -327,25 +327,25 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 - **Two build paths per app:**
   - `build` = `tsc && vite build` (dev/preview/Playwright artifact, hashed assets).
   - `build:rollup` = `tsc` then Rollup → **single self-contained file**
-    `dist/bundle/df-bucket-locator.js` (resolve + replace + terser + summary + visualizer;
+    `dist/bundle/df-app-template.js` (resolve + replace + terser + summary + visualizer;
     `inlineDynamicImports: true`, sourcemap, `Reflect.decorate` nulled).
-- The app's `rollup.config.js` injects `VITE_BUCKET_LOCATOR_BACKEND_ORIGIN` from the deployment
+- The app's `rollup.config.js` injects `VITE_APP_TEMPLATE_BACKEND_ORIGIN` from the deployment
   profile's public `siteOrigin` — the HTML never duplicates the origin.
 - **Release + copy pipeline (from repo root):**
   ```bash
-  pnpm bundle:release df-bucket-locator        # build:rollup + .bundle-manifest.json (YYMMDDHHMM tag)
-  pnpm deploy:copy-bundle df-bucket-locator /absolute/path/to/site/static/wc
+  pnpm bundle:release df-app-template        # build:rollup + .bundle-manifest.json (YYMMDDHHMM tag)
+  pnpm deploy:copy-bundle df-app-template /absolute/path/to/site/static/wc
   ```
   `deploy:copy-bundle` auto-detects `build:rollup` vs `build:bundle`, copies artifacts, and
-  generates the site's `inner.html` + `move-me/df-bucket-locator/index.html`. Defaults
+  generates the site's `inner.html` + `move-me/df-app-template/index.html`. Defaults
   (`DEFAULT_MPA_PATH`, `BUNDLE_IFRAME_HEIGHT`) come from root `.env.deploy`, overridable per-app
   in `apps/<app>/.env.deploy` or by an explicit target argument.
 - **Host-page integration (consuming site):**
   ```html
   <df-standard-pioneer-auth-wrapper headless>
-    <bucket-locator-app></bucket-locator-app>
+    <df-app-template></df-app-template>
   </df-standard-pioneer-auth-wrapper>
-  <script type="module" src="/wc/df-bucket-locator.js"></script>
+  <script type="module" src="/wc/df-app-template.js"></script>
   ```
   `_bundle/inner.html` is the minimal inner page; `_bundle/outer.html` is the iframe wrapper
   (height from `BUNDLE_IFRAME_HEIGHT`). Loading options by use case: `<iframe loading="lazy">`
@@ -365,7 +365,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   - `packages/ui-lit` — component tests in `src/__tests__/` (instantiate element, await
     `updateComplete`, assert rendered state).
   - Workers — pure `handleRequest(...)` unit tests in `services/workers/*/test/`.
-  - Deploy scripts — `tools/deploy-scripts/bucket-locator-tests/`.
+  - Deploy scripts — `tools/deploy-scripts/app-template-tests/`.
 - **Playwright** (integration): specs in `apps/<app>/tests/integration/*.spec.ts`; root
   `playwright.config.ts` **auto-discovers** every app that has `vite.config.ts` plus a
   `start:test` script and a detectable port — no manual project registration needed. Cloudflare
@@ -379,7 +379,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   pnpm exec playwright install --with-deps   # once per machine
   pnpm test                                  # clean ports, then all workspace tests via Turbo
   pnpm test:integration                      # Playwright layer only
-  pnpm --filter @df/df-bucket-locator test   # this app's integration suite (port 4178)
+  pnpm --filter @df/df-app-template test   # this app's integration suite (port 4178)
   ```
 - Integration-test definition: render from the real entry point, components wired to real stores,
   only external network traffic mocked.
@@ -391,12 +391,12 @@ pnpm build                                        # full graph, dependency-order
 pnpm lint                                         # ESLint incl. @df/md3/enforce-md3
 pnpm --filter @df/state test
 pnpm --filter @df/ui-lit test
-pnpm --filter @df/bucket-locator-worker test
+pnpm --filter @df/app-template-worker test
 pnpm --filter @df/standard-pioneer-auth-worker test
 pnpm --filter @df/deploy-scripts test
-pnpm --filter @df/df-bucket-locator test          # Playwright
-pnpm --filter @df/df-bucket-locator build:rollup  # production bundle
-pnpm validate:bucket-locator-profile              # deployment profile schema check
+pnpm --filter @df/df-app-template test          # Playwright
+pnpm --filter @df/df-app-template build:rollup  # production bundle
+pnpm validate:app-template-profile              # deployment profile schema check
 ```
 
 ## 12. Common Pitfalls (ranked by frequency of damage)
@@ -443,7 +443,7 @@ pnpm validate:bucket-locator-profile              # deployment profile schema ch
   `CREATING_COMPLIANT_UI_COMPONENTS`, `CANONICAL_TYPE_DEFINITIONS`, `WC_NEW_V_EXISTING`,
   `TESTING_INTEGRATION`, `TESTING_ARCHITECTURE_PATTERNS`, `BUNDLE_DEPLOYMENT`,
   `BUNDLE_PERFORMANCE_AND_IMPORTS`, `WC_APP_DEPLOYMENT`, `STANDARDS_COMPLIANCE_TROUBLESHOOTING`,
-  `STANDARDS_EXEMPTION_PROCESS`, `GLOSSARY`, and `README` (tier system), plus the Bucket Locator
+  `STANDARDS_EXEMPTION_PROCESS`, `GLOSSARY`, and `README` (tier system), plus the App Template
   app and pioneer-auth Worker READMEs. Guides covering Firebase, RBAC/Firestore, Storybook,
   VS Code extensions, markdown tooling, OpenClaw, and multi-agent workflow process were reviewed
   and excluded as out of scope for these two work products.

@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "copy-bundle": "node src/copy-app-bundle.mjs",
-    "test": "vitest run bucket-locator-tests"
+    "test": "vitest run app-template-tests"
   },
   "dependencies": {
   }

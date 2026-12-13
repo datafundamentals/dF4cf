@@ -1,6 +1,6 @@
 import {computed, signal} from '@lit-labs/signals';
 import type {CfAuthConfig, CfAuthState, CfUser} from '@df/types';
-import {resolveBackendUrl} from '../utils/bucket-locator-backend-url.js';
+import {resolveBackendUrl} from '../utils/app-template-backend-url.js';
 
 const cfUserSignal = signal<CfUser | null>(null);
 const cfAuthStatusSignal = signal<CfAuthState['authState']>('idle');

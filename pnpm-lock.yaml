@@ -63,7 +63,7 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@26.6.12)(@vitest/ui@3.2.7)(happy-dom@20.0.1)(terser@5.51.4)
 
-  apps/df-bucket-locator:
+  apps/df-app-template:
     dependencies:
       '@df/state':
         specifier: workspace:*
@@ -141,7 +141,7 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  services/workers/df-bucket-locator:
+  services/workers/df-app-template:
     devDependencies:
       typescript:
         specifier: ^5.9.2
