@@ -115,6 +115,7 @@ export function createAppTemplateWranglerConfigs(config, {environment = 'product
         migrations_dir: 'migrations',
       }],
       r2_buckets: [{binding: config.sharedStorage.r2Binding, bucket_name: config.sharedStorage.r2BucketName}],
+      ...(isLocal ? {kv_namespaces: [{binding: 'EXAMPLE_KV', id: '00000000000000000000000000000002'}]} : {}),
       ...(isLocal ? {access: {dev: accessDev}} : {}),
       triggers: {crons: ['17 * * * *']},
     },

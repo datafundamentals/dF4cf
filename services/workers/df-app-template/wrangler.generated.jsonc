@@ -25,6 +25,12 @@
       "bucket_name": "df-app-template-storage"
     }
   ],
+  "kv_namespaces": [
+    {
+      "binding": "EXAMPLE_KV",
+      "id": "00000000000000000000000000000002"
+    }
+  ],
   "access": {
     "dev": {
       "aud": "58054d2267f843cbf9b05e387c305e57cfd52a2a2c31cf518aa637840c1c517e",
