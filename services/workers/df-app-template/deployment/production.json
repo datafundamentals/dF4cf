@@ -12,7 +12,7 @@
     "logout": "/cdn-cgi/access/logout"
   },
   "workers": {
-    "apiName": "df-bucket-locator-api",
+    "apiName": "df-app-template-api",
     "authName": "df-standard-pioneer-auth",
     "additionalAuthRoutes": []
   },
@@ -26,9 +26,9 @@
   },
   "sharedStorage": {
     "d1Binding": "DB",
-    "d1DatabaseName": "df-bucket-locator",
+    "d1DatabaseName": "df-app-template",
     "d1DatabaseId": "bea3323e-9a57-4381-99d7-d0062e1ede14",
     "r2Binding": "PHOTOS",
-    "r2BucketName": "df-bucket-locator-photos"
+    "r2BucketName": "df-app-template-storage"
     }
 }

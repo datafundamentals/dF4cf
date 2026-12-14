@@ -90,7 +90,7 @@ function assertRemoteResources() {
   } catch (error) {
     const details = `${error.stdout ?? ''}${error.stderr ?? ''}${error.message ?? ''}`;
     if (details.includes('10042') || details.toLowerCase().includes('enable r2')) {
-      errors.push('R2 is not enabled for this Cloudflare account; enable R2 in the Dashboard, then create/select the shared photo bucket');
+      errors.push('R2 is not enabled for this Cloudflare account; enable R2 in the Dashboard, then create/select the shared R2 bucket');
       buckets = '';
     } else {
       errors.push(`Could not verify R2 resources: ${details}`);

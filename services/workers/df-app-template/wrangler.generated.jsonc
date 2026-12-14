@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "df-bucket-locator-api",
+  "name": "df-app-template-api",
   "account_id": "b22fa15694f8fbaa0d46ac881d00f486",
   "main": "src/worker.ts",
   "compatibility_date": "2026-08-28",
@@ -14,7 +14,7 @@
   "d1_databases": [
     {
       "binding": "DB",
-      "database_name": "df-bucket-locator",
+      "database_name": "df-app-template",
       "database_id": "00000000-0000-0000-0000-000000000001",
       "migrations_dir": "migrations"
     }
@@ -22,7 +22,7 @@
   "r2_buckets": [
     {
       "binding": "PHOTOS",
-      "bucket_name": "df-bucket-locator-photos"
+      "bucket_name": "df-app-template-storage"
     }
   ],
   "access": {

@@ -4,15 +4,13 @@
 
 1. Start the API Worker and the pioneer Access session Worker locally.
 2. Start this Vite app and authenticate with the locally configured Access identity.
-3. Create locations and buckets, then photograph or select a photo on mobile, or choose/drop an image on desktop, and describe parts into an active bucket.
-4. Search by text, location, bucket, intersecting tag filters, and optionally limit results to buckets created by the signed-in user. The API derives this identity from Cloudflare Access. The default scrolling table lists all matching parts in creator, location, bucket, and part-name order; switch to cards when desired. Edit or directly delete parts, or remove one unit with **Take 1**; quantity zero deletes the part and queues its photo for cleanup.
-5. Use **Manage records** to rename or delete empty locations and buckets, and to create, rename, or delete tags. Locations with buckets and buckets with parts cannot be deleted; move or remove their contents first. Audit history is append-only.
+3. [your own CRUD and storage functionality here]
 
 ## Local Development
 
 The versioned deployment profile is `services/workers/df-app-template/deployment/production.json`. It is the source of truth for the public origin, routes, approved users, account, and shared D1/R2 resource names/IDs. The app's Rollup build injects only the public origin. Worker configs are generated from the profile for local and production commands; do not edit separate production host/user copies into Wrangler configs.
 
-The app listens on `http://127.0.0.1:4178` and proxies `/api` to the bucket Worker on port `8788`, plus `/cf-auth` and `/cdn-cgi` to the pioneer auth Worker on port `8787`. The local page sets the backend origin to its own origin, so inventory and auth requests remain same-origin through these proxies.
+The app listens on `http://127.0.0.1:4178` and proxies `/api` to the API Worker on port `8788`, plus `/cf-auth` and `/cdn-cgi` to the pioneer auth Worker on port `8787`. The local page sets the backend origin to its own origin, so app and auth requests remain same-origin through these proxies.
 
 ```sh
 pnpm --filter @df/app-template-worker db:migrate:local
@@ -25,7 +23,7 @@ The generated local Wrangler configs use the profile's simulated Access identity
 
 ## Production Gate
 
-Run the non-destructive profile check with `pnpm validate:app-template-profile` and account/resource preflight with `pnpm --filter @df/app-template-worker preflight`. Before deployment, the `btrg.org` zone must be active and proxied through Cloudflare. Configure Access policies for `btrg.org/api/*` and `btrg.org/cf-auth/_protected/*` to allow only the two approved users in the profile. Enable R2, create/select the shared bucket, create/select the shared D1 database, and put its real UUID in `sharedStorage.d1DatabaseId` in the profile.
+Run the non-destructive profile check with `pnpm validate:app-template-profile` and account/resource preflight with `pnpm --filter @df/app-template-worker preflight`. Before deployment, the `btrg.org` zone must be active and proxied through Cloudflare. Configure Access policies for `btrg.org/api/*` and `btrg.org/cf-auth/_protected/*` to allow only the approved users in the profile. Enable R2, create/select the shared R2 bucket, create/select the shared D1 database, and put its real UUID in `sharedStorage.d1DatabaseId` in the profile.
 
 After Access and resources are provisioned and preflight passes, deploy with explicit confirmations:
 
