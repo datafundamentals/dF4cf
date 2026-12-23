@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 
 const appDirectory = dirname(fileURLToPath(import.meta.url));
 const mode = process.env.MODE ?? process.env.NODE_ENV ?? 'production';
-const {deployment} = JSON.parse(
+const {name, deployment} = JSON.parse(
   readFileSync(new URL('../../companion.config.json', import.meta.url), 'utf8')
 );
 const envObject = {
@@ -17,6 +17,7 @@ const envObject = {
   PROD: mode === 'production',
   DEV: mode !== 'production',
   VITE_COMPANION_APP_BACKEND_ORIGIN: deployment.siteOrigin,
+  VITE_COMPANION_APP_NAME: name.replace(/^saitl-/, ''),
 };
 
 export default {

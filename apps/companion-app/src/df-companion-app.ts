@@ -78,7 +78,7 @@ export class CompanionApp extends SignalWatcher(LitElement) {
       <header class="masthead">
         <div>
           <p class="eyebrow">Companion App</p>
-          <h1>Companion App</h1>
+          <h1>${import.meta.env.VITE_COMPANION_APP_NAME}</h1>
         </div>
         <p class="identity" ?hidden=${this.tab !== 0}>${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
       </header>
