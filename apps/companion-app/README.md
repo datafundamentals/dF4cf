@@ -29,6 +29,14 @@ pnpm --filter @df/companion-auth-worker dev
 pnpm --filter @df/companion-app dev
 ```
 
+## Checks
+
+| Command | Checks |
+|---|---|
+| `pnpm test:unit` | Every package's unit tests; needs no browser |
+| `pnpm smoke` | Starts the app, creates, reads, updates and deletes in D1, KV and R2, then stops it. Uses the storage mode in the settings and removes its own records. Needs `pnpm build` and `db:migrate` first. |
+| `pnpm test` | Unit and browser tests. It stops whatever is using the app's port. |
+
 ## Deployment
 
 Check the settings with `pnpm validate:companion-app-profile`, and the Cloudflare resources with `pnpm --filter @df/companion-api-worker preflight`.

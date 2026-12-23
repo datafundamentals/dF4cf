@@ -309,6 +309,8 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   pnpm --filter @df/companion-auth-worker dev               # auth worker on ports.auth (8787)
   pnpm validate:companion-app-profile                       # non-destructive settings check
   pnpm --filter @df/companion-api-worker preflight          # account/resource check
+  pnpm test:unit                                            # unit tests, no browser
+  pnpm smoke                                                # live create/read/update/delete
   pnpm deploy:companion-app-workers --confirm-access-policy --apply-migrations
   ```
 - **Production prerequisites (account-owner tasks):** domain active on Cloudflare; Access
