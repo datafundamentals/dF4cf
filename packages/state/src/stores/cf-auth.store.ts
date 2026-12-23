@@ -1,6 +1,7 @@
 import {computed, signal} from '@lit-labs/signals';
 import type {CfAuthConfig, CfAuthState, CfUser} from '@df/types';
 import {resolveBackendUrl} from '../utils/companion-app-backend-url.js';
+import {fetchWithStartupRetry} from '../utils/fetch-with-startup-retry.js';
 
 const cfUserSignal = signal<CfUser | null>(null);
 const cfAuthStatusSignal = signal<CfAuthState['authState']>('idle');
@@ -37,14 +38,19 @@ export async function refreshCfAuth(): Promise<void> {
   cfErrorSignal.set(null);
 
   try {
-    const response = await fetch(activeConfig.sessionUrl, {
-      credentials: 'include',
-      redirect: 'manual',
-      headers: {
-        Accept: 'application/json',
-        'X-Requested-With': 'XMLHttpRequest',
+    const response = await fetchWithStartupRetry(
+      activeConfig.sessionUrl,
+      {
+        credentials: 'include',
+        redirect: 'manual',
+        headers: {
+          Accept: 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
       },
-    });
+      // A newer refresh or a cleanup makes further attempts pointless.
+      () => sequence !== refreshSequence
+    );
 
     if (sequence !== refreshSequence) return;
 

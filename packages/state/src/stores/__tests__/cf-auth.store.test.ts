@@ -21,6 +21,7 @@ describe('cf-auth.store', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     cleanupCfAuth();
     vi.unstubAllGlobals();
   });
@@ -80,6 +81,39 @@ describe('cf-auth.store', () => {
 
     expect(cfAuthState.get().authState).toBe('error');
     expect(cfAuthState.get().error).toBe('Session returned an invalid user');
+  });
+
+  const user = () =>
+    new Response(JSON.stringify({email: 'user@example.com', sub: 'user-123'}));
+
+  it('waits for a sign-in service that is still starting', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetch)
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(new Response(null, {status: 500}))
+      .mockResolvedValueOnce(user());
+
+    const done = initializeCfAuth(config);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cfAuthState.get().authState).toBe('loading');
+    await vi.runAllTimersAsync();
+    await done;
+
+    expect(cfAuthState.get().authState).toBe('authenticated');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('reports the failure when the service never becomes available', async () => {
+    vi.useFakeTimers();
+    vi.mocked(fetch).mockResolvedValue(new Response(null, {status: 500}));
+
+    const done = initializeCfAuth(config);
+    await vi.runAllTimersAsync();
+    await done;
+
+    expect(cfAuthState.get().authState).toBe('error');
+    expect(cfAuthState.get().error).toBe('Session check failed (500)');
+    expect(fetch).toHaveBeenCalledTimes(9);
   });
 
   it('requires initialization before a refresh', async () => {

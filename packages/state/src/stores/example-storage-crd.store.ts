@@ -6,6 +6,7 @@ import type {
   ExampleStorageCrdUploadResponse,
 } from '@df/types';
 import {resolveBackendUrl} from '../utils/companion-app-backend-url.js';
+import {fetchWithStartupRetry} from '../utils/fetch-with-startup-retry.js';
 
 const itemsSignal = signal<ExampleStorageCrdRecord[]>([]);
 const loadingSignal = signal(false);
@@ -101,7 +102,9 @@ function withResolvedDownloadUrl(
 }
 
 async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(resolveBackendUrl(`/api${path}`), {
+  // Reading is safe to repeat, so a list waits for an API that is still starting.
+  const send = init.method ? fetch : fetchWithStartupRetry;
+  const response = await send(resolveBackendUrl(`/api${path}`), {
     ...init,
     credentials: 'include',
     headers: {
