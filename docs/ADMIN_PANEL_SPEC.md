@@ -23,10 +23,10 @@ The format allows the Workflow Orchestrator's six. Decided: the first version of
 | Label | Type | Help text |
 |---|---|---|
 | Must always or never | `invariant` | Any breach is a failure. |
-| Must still deliver | `find-a-way-invariant` | What you get even when a rule blocks the usual route. |
+| If blocked, still deliver | `find-a-way-invariant` | What you get even when a rule blocks the usual route. |
 | Aim for | `best-effort` | A partial result can still be useful. |
 
-After saving a "must always or never" intent, the panel asks: **"When this blocks the way, what should still happen?"** An answer is saved as a related "must still deliver" intent. Skipping is allowed, and the default then applies: find another way, keep other work going, and ask.
+After saving a "must always or never" intent, the panel asks: **"When this blocks the way, what should still happen?"** An answer is saved as a related "if blocked, still deliver" intent. Skipping is allowed, and the default then applies: find another way, keep other work going, and ask.
 
 ## The what-versus-how check
 

@@ -34,7 +34,7 @@ export class CompanionApp extends SignalWatcher(LitElement) {
 
   constructor() {
     super();
-    this.tab = 0;
+    this.tab = 1;
   }
 
   static override styles = css`
@@ -80,9 +80,9 @@ export class CompanionApp extends SignalWatcher(LitElement) {
           <p class="eyebrow">Companion App</p>
           <h1>Companion App</h1>
         </div>
-        <p class="identity">${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
+        <p class="identity" ?hidden=${this.tab !== 0}>${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
       </header>
-      <md-tabs aria-label="Sections" @change=${this.changeTab}>
+      <md-tabs aria-label="Sections" .activeTabIndex=${this.tab} @change=${this.changeTab}>
         <md-primary-tab>Examples</md-primary-tab>
         <md-primary-tab>Admin</md-primary-tab>
       </md-tabs>

@@ -5,7 +5,7 @@ export const offeredTypes: ReadonlyArray<{type: IntentType; label: string; help:
   {type: 'invariant', label: 'Must always or never', help: 'Any breach is a failure.'},
   {
     type: 'find-a-way-invariant',
-    label: 'Must still deliver',
+    label: 'If blocked, still deliver',
     help: 'What you get even when a rule blocks the usual route.',
   },
   {type: 'best-effort', label: 'Aim for', help: 'A partial result can still be useful.'},
