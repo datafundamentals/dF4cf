@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 2,
+  "name": "companion-app",
+  "storage": "local",
+  "accountId": "0000000000000000000000000000f001",
+  "d1DatabaseId": "00000000-0000-0000-0000-00000000f001",
+  "kvNamespaceId": "0000000000000000000000000000f001",
+  "ports": {"app": 4178, "auth": 8787, "api": 8788},
+  "deployment": {
+    "siteOrigin": "https://example.com",
+    "zoneName": "example.com",
+    "accessAudience": "000000000000000000000000000000000000000000000000000000000000f001"
+  }
+}

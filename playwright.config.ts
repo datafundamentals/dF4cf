@@ -20,47 +20,36 @@ function discoverApps() {
 
   if (!fs.existsSync(appsDir)) return {webServers, projects};
 
+  const {ports} = JSON.parse(fs.readFileSync(path.join(__dirname, 'companion.config.json'), 'utf-8'));
+
   const apps = fs.readdirSync(appsDir).filter((dir) => {
     return fs.statSync(path.join(appsDir, dir)).isDirectory();
   });
 
   for (const app of apps) {
     const pkgPath = path.join(appsDir, app, 'package.json');
-    const viteConfigPath = path.join(appsDir, app, 'vite.config.ts');
 
-    if (fs.existsSync(pkgPath) && fs.existsSync(viteConfigPath)) {
+    if (fs.existsSync(pkgPath)) {
       try {
         const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf-8'));
         if (pkg.scripts && pkg.scripts['start:test']) {
-          const viteConfig = fs.readFileSync(viteConfigPath, 'utf-8');
-          let portMatch = viteConfig.match(/port:\s*(\d+)/) || viteConfig.match(/const\s+PORT\s*=\s*(\d+)/);
+          const url = `http://127.0.0.1:${ports.app}`;
 
-          if (!portMatch) {
-             // Fallback: Try to find port in package.json start:test script
-             const startScript = pkg.scripts['start:test'];
-             portMatch = startScript.match(/--port\s+(\d+)/);
-          }
+          webServers[app] = {
+            command: `pnpm --filter @df/${app} run start:test`,
+            url,
+            reuseExistingServer: true,
+            timeout: 120_000,
+          };
 
-          if (portMatch) {
-            const port = portMatch[1];
-            const url = `http://127.0.0.1:${port}`;
-
-            webServers[app] = {
-              command: `pnpm --filter @df/${app} run start:test`,
-              url,
-              reuseExistingServer: true,
-              timeout: 120_000,
-            };
-
-            projects.push({
-              name: app,
-              testDir: `apps/${app}/tests/integration`,
-              use: {
-                ...devices['Desktop Chrome'],
-                baseURL: url,
-              },
-            });
-          }
+          projects.push({
+            name: app,
+            testDir: `apps/${app}/tests/integration`,
+            use: {
+              ...devices['Desktop Chrome'],
+              baseURL: url,
+            },
+          });
         }
       } catch (e) {
         console.warn(`Failed to parse config for app ${app}:`, e);

@@ -284,37 +284,37 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 
 - **Two Workers, both TypeScript + Wrangler (`wrangler` CLI, `vitest` tests, `tsc --noEmit` build):**
   - `services/workers/companion-api` — inventory API on `/api/*`; bindings: **D1** (`DB`,
-    SQL schema in `migrations/0001_initial.sql`) and **R2** (`STORAGE`, part photos). Failed R2
-    deletions are queued in D1 and retried by an hourly scheduled event.
+    SQL schema in `migrations/`), **R2** (`STORAGE`, files) and **KV** (`KV`).
   - `services/workers/companion-auth` — Access session endpoints:
     `GET /cf-auth/_protected/whoami`, `GET /cf-auth/_protected/login` (`?mode=popup` optional).
     Logout is Cloudflare's own `/cdn-cgi/access/logout`.
 - **Identity rule (security-critical):** Workers trust ONLY `context.access.getIdentity()` from
   Cloudflare's Access binding — never a browser-supplied header. Identity responses are `no-store`;
   no tokens or secrets are stored.
-- **Deployment profile is the single source of truth:**
-  `services/workers/companion-api/deployment/production.json` (schemaVersion 1) defines the
-  site origin, account ID, exactly two approved user emails, routes (`/api/*`,
-  `/cf-auth/_protected/*`, logout path), Worker names, shared D1/R2 names/IDs, and the local-dev
-  simulated Access identity. `tools/deploy-scripts/src/companion-app-deployment-config.mjs`
-  validates it; `run-companion-app-worker.mjs` generates per-environment
-  `wrangler.generated.jsonc` files from it (gitignored, deleted after use). Never hand-edit
-  production hosts/users into `wrangler.jsonc`.
+- **Settings are the single source of truth:** `companion.config.json` (schemaVersion 2: name,
+  storage mode, account ID, resource IDs, ports, domain) and the git-ignored
+  `companion.users.json` (approved users, local-dev simulated identity; the committed
+  `companion.users.example.json` is the fallback).
+  `tools/deploy-scripts/src/companion-app-config.ts` validates them and
+  `run-companion-app-worker.ts` generates `wrangler.generated.jsonc` per command (gitignored,
+  deleted after use). Never hand-edit hosts, users or IDs into `wrangler.jsonc`.
+- **Storage mode:** `"local"` simulates D1/R2/KV; `"remote"` binds the real resources. Remote use
+  and deployment are refused while placeholders remain or an ID belongs to a differently named
+  resource.
+- **Scripts are TypeScript run directly by Node (22.18+)**, using erasable syntax only.
 - **Commands:**
   ```bash
-  pnpm --filter @df/companion-api-worker db:migrate:local   # apply D1 migrations locally
-  pnpm --filter @df/companion-api-worker dev                # API worker on 127.0.0.1:8788
-  pnpm --filter @df/companion-auth-worker dev         # auth worker on 127.0.0.1:8787
-  pnpm validate:companion-app-profile                        # non-destructive profile check
-  pnpm --filter @df/companion-api-worker preflight           # account/resource preflight
-  pnpm deploy:companion-app-workers -- --confirm-access-policy --apply-migrations
+  pnpm --filter @df/companion-api-worker db:migrate         # local or remote, per storage mode
+  pnpm --filter @df/companion-api-worker dev                # API worker on ports.api (8788)
+  pnpm --filter @df/companion-auth-worker dev               # auth worker on ports.auth (8787)
+  pnpm validate:companion-app-profile                       # non-destructive settings check
+  pnpm --filter @df/companion-api-worker preflight          # account/resource check
+  pnpm deploy:companion-app-workers --confirm-access-policy --apply-migrations
   ```
-- **Production prerequisites (account-owner tasks, deployment is blocked until done):** zone
-  active and proxied through Cloudflare; Access applications for `<origin>/api/*` and
-  `<origin>/cf-auth/_protected/*` restricted to the two approved users (Google IdP); R2 bucket and
-  D1 database created with the real D1 UUID in `sharedStorage.d1DatabaseId`; `workers.dev` access
-  kept disabled. A passing local build does NOT verify production auth — test sign-in, CRUD, photo
-  upload, logout, and unauthorized rejection on the real origin.
+- **Production prerequisites (account-owner tasks):** domain active on Cloudflare; Access
+  applications for `<origin>/api/*` and `<origin>/cf-auth/_protected/*` restricted to the
+  approved users; D1 database, R2 bucket and KV namespace created; `workers.dev` access kept
+  disabled. A passing local build does NOT verify production auth.
 
 ## 8. Dev Servers and Local Workflow (Vite)
 
@@ -324,7 +324,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   same-origin locally.
 - Full local loop:
   ```bash
-  pnpm --filter @df/companion-api-worker db:migrate:local
+  pnpm --filter @df/companion-api-worker db:migrate
   pnpm --filter @df/companion-api-worker dev
   pnpm --filter @df/companion-auth-worker dev
   pnpm --filter @df/companion-app dev   # http://127.0.0.1:4178
@@ -342,7 +342,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   - `build:rollup` = `tsc` then Rollup → **single self-contained file**
     `dist/bundle/companion-app.js` (resolve + replace + terser + summary + visualizer;
     `inlineDynamicImports: true`, sourcemap, `Reflect.decorate` nulled).
-- The app's `rollup.config.js` injects `VITE_COMPANION_APP_BACKEND_ORIGIN` from the deployment
+- The app's `rollup.config.js` injects `VITE_COMPANION_APP_BACKEND_ORIGIN` from `companion.config.json`
   profile's public `siteOrigin` — the HTML never duplicates the origin.
 - **Release + copy pipeline (from repo root):**
   ```bash
@@ -409,7 +409,7 @@ pnpm --filter @df/companion-auth-worker test
 pnpm --filter @df/deploy-scripts test
 pnpm --filter @df/companion-app test          # Playwright
 pnpm --filter @df/companion-app build:rollup  # production bundle
-pnpm validate:companion-app-profile              # deployment profile schema check
+pnpm validate:companion-app-profile              # settings check
 ```
 
 ## 12. Common Pitfalls (ranked by frequency of damage)

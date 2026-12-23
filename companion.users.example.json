@@ -1,0 +1,4 @@
+{
+  "approvedUsers": ["admin@example.com"],
+  "localIdentity": {"email": "admin@example.com", "name": "Admin"}
+}

@@ -8,32 +8,38 @@
 
 ## Local Development
 
-The versioned deployment profile is `services/workers/companion-api/deployment/production.json`. It is the source of truth for the public origin, routes, approved users, account, and shared D1/R2 resource names/IDs. The app's Rollup build injects only the public origin. Worker configs are generated from the profile for local and production commands; do not edit separate production host/user copies into Wrangler configs.
+## Settings
 
-The app listens on `http://127.0.0.1:4178` and proxies `/api` to the API Worker on port `8788`, plus `/cf-auth` and `/cdn-cgi` to the pioneer auth Worker on port `8787`. The local page sets the backend origin to its own origin, so app and auth requests remain same-origin through these proxies.
+| File | Holds | In Git |
+|---|---|---|
+| `companion.config.json` | Name, account ID, resource IDs, ports, domain | Yes |
+| `companion.users.json` | Approved users and the local test identity | No |
+| `companion.users.example.json` | Placeholder users, used when the private file is missing | Yes |
+
+Worker configs are generated from these for each command; do not copy settings into Wrangler configs. `name` is also the name of the D1 database, R2 bucket and KV namespace.
+
+`storage` is `local` (D1, R2 and KV simulated on your computer) or `remote` (the real Cloudflare resources, which local test writes then change). Remote storage and deployment are refused while placeholders remain, or when an ID does not belong to a resource called `name`.
+
+The app listens on `ports.app` (4178) and proxies `/api` to the API Worker on `ports.api` (8788), plus `/cf-auth` and `/cdn-cgi` to the auth Worker on `ports.auth` (8787), so app and auth requests stay same-origin.
 
 ```sh
-pnpm --filter @df/companion-api-worker db:migrate:local
+pnpm --filter @df/companion-api-worker db:migrate
 pnpm --filter @df/companion-api-worker dev
 pnpm --filter @df/companion-auth-worker dev
 pnpm --filter @df/companion-app dev
 ```
 
-The generated local Wrangler configs use the profile's simulated Access identity (`sahar.ayazian@gmail.com`) only for local development and assign the app's local Worker ports. Production uses the two approved users in the profile; no local identity override is needed.
+## Deployment
 
-## Production Gate
+Check the settings with `pnpm validate:companion-app-profile`, and the Cloudflare resources with `pnpm --filter @df/companion-api-worker preflight`.
 
-Run the non-destructive profile check with `pnpm validate:companion-app-profile` and account/resource preflight with `pnpm --filter @df/companion-api-worker preflight`. Before deployment, the `btrg.org` zone must be active and proxied through Cloudflare. Configure Access policies for `btrg.org/api/*` and `btrg.org/cf-auth/_protected/*` to allow only the approved users in the profile. Enable R2, create/select the shared R2 bucket, create/select the shared D1 database, and put its real UUID in `sharedStorage.d1DatabaseId` in the profile.
-
-After Access and resources are provisioned and preflight passes, deploy with explicit confirmations:
+Before deploying: the domain must be active on Cloudflare; Cloudflare Access applications for `<origin>/api/*` and `<origin>/cf-auth/_protected/*` must allow only the approved users; and the D1 database, R2 bucket and KV namespace must exist.
 
 ```sh
-pnpm deploy:companion-app-workers -- --confirm-access-policy --apply-migrations
+pnpm deploy:companion-app-workers --confirm-access-policy --apply-migrations
 ```
 
-This applies remote migrations before deploying both profile-generated Workers. It leaves D1/R2 creation and Access policy configuration to the account owner; deployment is blocked until resource bindings exist. Keep public `workers.dev` access disabled.
-
-The Worker trusts only `context.access.getIdentity()` from Cloudflare's Access integration, never a request header supplied by the browser. Failed R2 deletions remain queued in D1 and are retried by the hourly scheduled event. A successful local bundle build or simulated Access identity does not verify production authentication; test sign-in/return, reads/writes, photo upload/read, logout, and unauthorized-user rejection from the actual `btrg.org` page after account resources are provisioned.
+Keep public `workers.dev` access disabled. The Workers trust only `context.access.getIdentity()` from Cloudflare Access, never a header supplied by the browser. A local build or a simulated identity does not verify production sign-in; test it on the real site.
 
 ## 11ty MPA Release
 
@@ -44,7 +50,7 @@ pnpm bundle:release companion-app
 pnpm deploy:copy-bundle companion-app /absolute/path/to/11ty/site/static/wc
 ```
 
-The copy command places the app under a `companion-app/` directory at the target and generates the site's `inner.html` plus `move-me/companion-app/index.html`. Configure the destination site and its iframe height in `.env.deploy` or pass the target directory explicitly. The Rollup bundle embeds `siteOrigin` from the deployment profile and initializes `window.__DF_COMPANION_APP_CONFIG__` before registering the auth wrapper; the HTML does not duplicate the origin. Configure same-origin Cloudflare routes `btrg.org/api/*` and `btrg.org/cf-auth/_protected/*`, plus the Access-managed logout endpoint at `btrg.org/cdn-cgi/access/logout`; Eleventy does not proxy these paths or host backend code.
+The copy command places the app under a `companion-app/` directory at the target and generates the site's `inner.html` plus `move-me/companion-app/index.html`. Configure the destination site and its iframe height in `.env.deploy` or pass the target directory explicitly. The Rollup bundle embeds `deployment.siteOrigin` from `companion.config.json` and initializes `window.__DF_COMPANION_APP_CONFIG__` before registering the auth wrapper; the HTML does not duplicate the origin. Configure same-origin Cloudflare routes `<your-domain>/api/*` and `<your-domain>/cf-auth/_protected/*`, plus the Access-managed logout endpoint at `<your-domain>/cdn-cgi/access/logout`; Eleventy does not proxy these paths or host backend code.
 
 ## Checks
 

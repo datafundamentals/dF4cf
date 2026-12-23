@@ -7,12 +7,13 @@
  */
 
 import {execSync} from 'child_process';
-import {existsSync} from 'fs';
+import {readFileSync} from 'fs';
 
 // Ports used by test servers
-const TEST_PORTS = [
-  4178, // companion-app
-];
+const {ports} = JSON.parse(
+  readFileSync(new URL('../../../companion.config.json', import.meta.url), 'utf8')
+);
+const TEST_PORTS = [ports.app];
 
 console.log('Cleaning up test ports...');
 

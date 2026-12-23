@@ -9,7 +9,7 @@
     "build:rollup": "pnpm clean && pnpm build:typescript && rollup -c",
     "build:typescript": "tsc -p tsconfig.json",
     "dev": "vite",
-    "start:test": "pnpm build && vite preview --strictPort --port 4178 --host 127.0.0.1",
+    "start:test": "pnpm build && vite preview",
     "test": "playwright test --config ../../playwright.config.ts --project=companion-app"
   },
   "dependencies": {

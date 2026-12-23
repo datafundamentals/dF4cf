@@ -3,21 +3,20 @@ import summary from 'rollup-plugin-summary';
 import {visualizer} from 'rollup-plugin-visualizer';
 import resolve from '@rollup/plugin-node-resolve';
 import replace from '@rollup/plugin-replace';
+import {readFileSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {
-  loadCompanionAppDeploymentConfig,
-  publicCompanionAppConfig,
-} from '../../tools/deploy-scripts/src/companion-app-deployment-config.mjs';
 
 const appDirectory = dirname(fileURLToPath(import.meta.url));
 const mode = process.env.MODE ?? process.env.NODE_ENV ?? 'production';
-const deploymentConfig = loadCompanionAppDeploymentConfig();
+const {deployment} = JSON.parse(
+  readFileSync(new URL('../../companion.config.json', import.meta.url), 'utf8')
+);
 const envObject = {
   MODE: mode,
   PROD: mode === 'production',
   DEV: mode !== 'production',
-  VITE_COMPANION_APP_BACKEND_ORIGIN: publicCompanionAppConfig(deploymentConfig).backendOrigin,
+  VITE_COMPANION_APP_BACKEND_ORIGIN: deployment.siteOrigin,
 };
 
 export default {
