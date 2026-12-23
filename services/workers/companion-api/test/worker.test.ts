@@ -262,6 +262,13 @@ describe('example CRUD and CRD endpoints', () => {
     expect(getRes.status).toBe(200);
     expect(getRes.headers.get('Content-Type')).toBe('image/png');
 
+    const stored = blobs.get(created.storagePath)!;
+    stored.fileName = 'Shot "1" at 9.54\u202fAM.png';
+    const namedRes = await handleRequest(request(created.downloadUrl), env, owner);
+    expect(namedRes.headers.get('Content-Disposition')).toBe(
+      `inline; filename="Shot _1_ at 9.54_AM.png"; filename*=UTF-8''Shot%20%221%22%20at%209.54%E2%80%AFAM.png`
+    );
+
     const deleteRes = await handleRequest(
       new Request(
         `https://example.com/api/example-storage-crd/${encodeURIComponent(created.storagePath)}`,

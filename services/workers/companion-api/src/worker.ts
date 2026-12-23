@@ -366,10 +366,23 @@ async function getExampleStorageBlob(photos: R2Bucket, key: string): Promise<Res
     headers: {
       'Cache-Control': 'private, max-age=60',
       'Content-Type': object.httpMetadata?.contentType ?? 'application/octet-stream',
-      'Content-Disposition': `inline; filename="${fileName.replace(/"/g, '')}"`,
+      'Content-Disposition': inlineDisposition(fileName),
       'X-Content-Type-Options': 'nosniff',
     },
   });
+}
+
+/**
+ * Header values must be ASCII, but file names need not be: macOS screenshot names contain a
+ * narrow no-break space. Send a plain fallback plus the exact name, encoded as in RFC 6266.
+ */
+function inlineDisposition(fileName: string): string {
+  const fallback = fileName.replace(/[^\x20-\x7e]|["\\]/g, '_');
+  const exact = encodeURIComponent(fileName).replace(
+    /['()*]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+  return `inline; filename="${fallback}"; filename*=UTF-8''${exact}`;
 }
 
 async function deleteExampleStorageCrd(photos: R2Bucket, key: string): Promise<Response> {
