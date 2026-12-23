@@ -20,3 +20,5 @@ export * from './df-example-kv-crud-list.js';
 export * from './df-example-kv-crud.js';
 export * from './df-example-storage-crd-list.js';
 export * from './df-example-storage-crd.js';
+export * from './df-admin-intent-form.js';
+export * from './df-admin-intents.js';

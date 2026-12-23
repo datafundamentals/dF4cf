@@ -1,6 +1,6 @@
 import {SignalWatcher} from '@lit-labs/signals';
 import {css, html, LitElement} from 'lit';
-import {customElement} from 'lit/decorators.js';
+import {customElement, state} from 'lit/decorators.js';
 import type {
   ExampleKvCrudCreateInput,
   ExampleKvCrudUpdateInput,
@@ -19,20 +19,30 @@ import {
   loadExampleKvCrud,
   loadExampleSqlCrud,
   loadExampleStorageCrd,
+  loadIntents,
   updateExampleKvCrud,
   updateExampleSqlCrud,
 } from '@df/state';
+import '@df/ui-lit/df-admin-intents';
 import '@df/ui-lit/df-example-sql-crud';
 import '@df/ui-lit/df-example-kv-crud';
 import '@df/ui-lit/df-example-storage-crd';
 
 @customElement('df-companion-app')
 export class CompanionApp extends SignalWatcher(LitElement) {
+  @state() declare private tab: number;
+
+  constructor() {
+    super();
+    this.tab = 0;
+  }
+
   static override styles = css`
     :host { display: block; color: var(--md-sys-color-on-surface, #202824); }
     .page { max-width: 1440px; margin: 0 auto; padding: 24px clamp(16px, 3vw, 44px) 56px; }
     .masthead { display: flex; align-items: end; justify-content: space-between; gap: 18px; padding: 10px 0 24px; border-bottom: 1px solid #c9d0c8; }
     h1, p { margin-top: 0; }
+    [hidden] { display: none; }
     h1 { margin-bottom: 0; color: #174c3d; font: 500 clamp(2rem, 5vw, 3.4rem) Georgia, serif; }
     .eyebrow { margin-bottom: 8px; color: #9d442f; font-size: .75rem; font-weight: 700; text-transform: uppercase; }
     .identity { color: #4d5d54; font-size: .9rem; text-align: right; }
@@ -46,6 +56,7 @@ export class CompanionApp extends SignalWatcher(LitElement) {
       void loadExampleSqlCrud();
       void loadExampleKvCrud();
       void loadExampleStorageCrd();
+      void loadIntents();
     }
   };
 
@@ -66,11 +77,17 @@ export class CompanionApp extends SignalWatcher(LitElement) {
     return html`<main class="page">
       <header class="masthead">
         <div>
-          <p class="eyebrow">Companion App · Examples</p>
+          <p class="eyebrow">Companion App</p>
           <h1>Companion App</h1>
         </div>
         <p class="identity">${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
       </header>
+      <md-tabs aria-label="Sections" @change=${this.changeTab}>
+        <md-primary-tab>Examples</md-primary-tab>
+        <md-primary-tab>Admin</md-primary-tab>
+      </md-tabs>
+      <df-admin-intents ?hidden=${this.tab !== 1}></df-admin-intents>
+      <div ?hidden=${this.tab !== 0}>
       <df-example-sql-crud
         @df-example-sql-crud-refresh=${this.refreshExampleCrud}
         @df-example-sql-crud-create=${this.addExampleCrud}
@@ -87,8 +104,13 @@ export class CompanionApp extends SignalWatcher(LitElement) {
         @df-example-storage-crd-refresh=${this.refreshExampleStorageCrd}
         @df-example-storage-crd-delete=${this.removeExampleStorageCrd}
       ></df-example-storage-crd>
+      </div>
     </main>`;
   }
+
+  private changeTab = (event: Event): void => {
+    this.tab = (event.target as unknown as {activeTabIndex: number}).activeTabIndex;
+  };
 
   private refreshExampleCrud = async (): Promise<void> => {
     await loadExampleSqlCrud();

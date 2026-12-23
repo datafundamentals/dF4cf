@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 /**
- * Starts the app, creates, reads, updates and deletes in D1, KV and R2, then stops it.
- * Works against local or remote storage, and removes only the records it made.
+ * Starts the app, creates, reads, updates and deletes in D1, KV and R2, adds, edits, retires and
+ * restores an intent, then stops it. Works against local or remote storage, and removes only the
+ * records it made.
  */
-import {spawn, type ChildProcess} from 'node:child_process';
+import {execFileSync, spawn, type ChildProcess} from 'node:child_process';
 import {randomUUID} from 'node:crypto';
 import {createServer} from 'node:net';
 import {join} from 'node:path';
@@ -143,6 +144,46 @@ async function checkFiles(): Promise<void> {
   if (await listed()) throw new Error('R2 list still includes the deleted file');
 }
 
+/**
+ * The app has no way to delete an intent, so the test removes its own directly from D1, using
+ * the settings the running API Worker was started with. The collection version stays raised.
+ */
+function removeIntent(id: string): void {
+  if (!/^[0-9a-f-]{36}$/.test(id)) throw new Error(`Unexpected intent ID '${id}'`);
+  execFileSync('pnpm', [
+    'exec', 'wrangler', 'd1', 'execute', config.name,
+    config.storage === 'remote' ? '--remote' : '--local',
+    '--config', 'wrangler.generated.jsonc',
+    '--command', `DELETE FROM intent_revisions WHERE id = '${id}'`,
+  ], {cwd: join(projectRoot, 'services/workers/companion-api'), stdio: 'pipe'});
+}
+
+async function checkIntents(): Promise<void> {
+  const path = '/api/intents';
+  const created = await expectOk(
+    await sendJson(path, 'POST', {type: 'best-effort', statement: marker}),
+    'Intent add'
+  );
+  const {id} = (await created.json()) as {id: string};
+  cleanups.push(async () => removeIntent(id));
+
+  const revise = async (revision: number, changes: object) =>
+    expectOk(
+      await sendJson(`${path}/${id}`, 'PUT', {revision, ...changes}),
+      `Intent revision ${revision + 1}`
+    );
+  await revise(1, {statement: `${marker} edited`});
+  await revise(2, {status: 'retired'});
+  await revise(3, {status: 'active'});
+
+  const history = await expectOk(await request(`${path}/${id}`), 'Intent history');
+  const {revisions} = (await history.json()) as {revisions: Array<{status: string}>};
+  const statuses = revisions.map((entry) => entry.status).join(',');
+  if (statuses !== 'active,active,retired,active') {
+    throw new Error(`Intent history is wrong: ${statuses}`);
+  }
+}
+
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.on(signal, () => {
     stopServers();
@@ -165,6 +206,7 @@ try {
     ['D1 create, read, update, delete', () => checkRecords('D1', '/api/example-sql-crud', 5_000)],
     ['KV create, read, update, delete', () => checkRecords('KV', '/api/example-kv-crud', kvWaitMs)],
     ['R2 upload, list, download, delete', checkFiles],
+    ['intent add, edit, retire, restore', checkIntents],
   ];
   for (const [name, check] of checks) {
     await check();

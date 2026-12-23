@@ -5,3 +5,4 @@ export * from './companion-app.types.js';
 export * from './example-sql-crud.types.js';
 export * from './example-kv-crud.types.js';
 export * from './example-storage-crd.types.js';
+export * from './intent.types.js';

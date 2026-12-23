@@ -34,7 +34,7 @@ pnpm --filter @df/companion-app dev
 | Command | Checks |
 |---|---|
 | `pnpm test:unit` | Every package's unit tests; needs no browser |
-| `pnpm smoke` | Starts the app, creates, reads, updates and deletes in D1, KV and R2, then stops it. Uses the storage mode in the settings and removes its own records. Needs `pnpm build` and `db:migrate` first. |
+| `pnpm smoke` | Starts the app, creates, reads, updates and deletes in D1, KV and R2, adds, edits, retires and restores an intent, then stops it. Uses the storage mode in the settings and removes its own records. Needs `pnpm build` and `db:migrate` first. |
 | `pnpm test` | Unit and browser tests. It stops whatever is using the app's port. |
 
 ## Deployment

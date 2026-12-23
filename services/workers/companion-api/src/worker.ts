@@ -1,3 +1,7 @@
+import type {D1Database} from './d1';
+import {HttpError, jsonBody, jsonResponse, text} from './http';
+import {handleIntents} from './intents';
+
 const PHOTO_LIMIT_BYTES = 12 * 1024 * 1024;
 const EXAMPLE_KV_PREFIX = 'item:';
 const EXAMPLE_STORAGE_PREFIX = 'example-storage/';
@@ -10,23 +14,6 @@ interface AccessIdentity {
 
 interface AccessBinding {
   getIdentity(): Promise<AccessIdentity | null>;
-}
-
-interface D1Result<T = Record<string, unknown>> {
-  success: boolean;
-  results?: T[];
-  meta?: {changes?: number};
-}
-
-interface D1Statement {
-  bind(...values: unknown[]): D1Statement;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
-  run(): Promise<D1Result>;
-}
-
-interface D1Database {
-  prepare(sql: string): D1Statement;
 }
 
 interface R2ObjectBody {
@@ -82,12 +69,6 @@ interface ExampleKvRecord {
   updated_at: number;
 }
 
-const jsonHeaders = {
-  'Cache-Control': 'no-store',
-  'Content-Type': 'application/json; charset=utf-8',
-  'X-Content-Type-Options': 'nosniff',
-};
-
 export default {
   fetch(request: Request, env: WorkerEnv, context: WorkerContext): Promise<Response> {
     return handleRequest(request, env, context);
@@ -138,6 +119,9 @@ export async function handleRequest(
         env.STORAGE,
         decodeURIComponent(exampleStorageDeleteMatch[1])
       );
+
+    const intents = await handleIntents(request, env.DB, identity);
+    if (intents) return intents;
 
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {
@@ -393,32 +377,8 @@ async function deleteExampleStorageCrd(photos: R2Bucket, key: string): Promise<R
   return jsonResponse({success: true, deleted: true});
 }
 
-async function jsonBody(request: Request): Promise<Record<string, unknown>> {
-  try {
-    const value: unknown = await request.json();
-    if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error();
-    return value as Record<string, unknown>;
-  } catch {
-    throw new HttpError(400, 'invalid-json-body');
-  }
-}
-
-function text(value: unknown, field: string, min: number, max: number): string {
-  if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max)
-    throw new HttpError(400, `invalid-${field}`);
-  return value.trim();
-}
-
 function optionalText(value: unknown, max: number): string | null {
   if (value === undefined || value === null || value === '') return null;
   if (typeof value !== 'string' || value.trim().length > max) throw new HttpError(400, 'invalid-notes');
   return value.trim() || null;
-}
-
-function jsonResponse(value: unknown, status = 200): Response {
-  return new Response(JSON.stringify(value), {status, headers: jsonHeaders});
-}
-
-class HttpError extends Error {
-  constructor(readonly status: number, message: string) { super(message); }
 }

@@ -24,6 +24,10 @@ import '@material/web/select/outlined-select.js';
 import '@material/web/select/select-option.js';
 import '@material/web/switch/switch.js';
 
+// Tabs
+import '@material/web/tabs/tabs.js';
+import '@material/web/tabs/primary-tab.js';
+
 // Progress
 import '@material/web/progress/circular-progress.js';
 import '@material/web/progress/linear-progress.js';
