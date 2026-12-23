@@ -157,10 +157,6 @@ export interface AccountResources {
   kv: Array<{id: string; title: string}>;
 }
 
-export function parseR2Names(listing: string): string[] {
-  return [...listing.matchAll(/^name:\s+(\S+)/gm)].map((match) => match[1]);
-}
-
 /**
  * Every ID must belong to a resource with the expected name, so that settings copied or typed
  * wrongly can never read or write another application's data.

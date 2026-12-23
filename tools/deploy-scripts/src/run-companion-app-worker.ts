@@ -6,7 +6,6 @@ import process from 'node:process';
 import {
   createWranglerConfigs,
   loadConfig,
-  parseR2Names,
   placeholderProblems,
   projectRoot,
   resourceProblems,
@@ -44,6 +43,21 @@ function readWrangler(commandArgs: string[]): string {
   });
 }
 
+/**
+ * Asks for the one bucket by name, because `wrangler r2 bucket list` returns only its first page.
+ */
+function findBucket(name: string): string[] {
+  try {
+    readWrangler(['r2', 'bucket', 'info', name, '--json']);
+    return [name];
+  } catch (error) {
+    // 10006 is Cloudflare's "bucket does not exist"; anything else is a real failure.
+    const {stdout, stderr} = error as {stdout?: string; stderr?: string};
+    if (`${stdout}${stderr}`.includes('10006')) return [];
+    throw error;
+  }
+}
+
 /** Writes a generated Wrangler config for the duration of one command. */
 function withConfig(worker: Worker, environment: Environment, use: (path: string) => void): void {
   const path = join(workerDirectory(worker), 'wrangler.generated.jsonc');
@@ -69,7 +83,7 @@ function assertRemoteResources(environment: Environment): void {
   }
   fail(resourceProblems(config, {
     d1: JSON.parse(readWrangler(['d1', 'list', '--json'])),
-    r2Names: parseR2Names(readWrangler(['r2', 'bucket', 'list'])),
+    r2Names: findBucket(config.name),
     kv: JSON.parse(readWrangler(['kv', 'namespace', 'list'])),
   }));
 }

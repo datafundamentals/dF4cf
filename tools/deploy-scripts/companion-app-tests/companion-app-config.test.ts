@@ -2,7 +2,6 @@ import {describe, expect, it} from 'vitest';
 import {
   createWranglerConfigs,
   loadConfig,
-  parseR2Names,
   placeholderProblems,
   resourceProblems,
   validateConfig,
@@ -90,7 +89,7 @@ describe('Cloudflare resource check', () => {
   });
 
   it('matches R2 bucket names exactly', () => {
-    const r2Names = parseR2Names('name:           my-process-photos\ncreation_date:  2026-10-06\n');
+    const r2Names = ['my-process-photos'];
     expect(resourceProblems(config, {...account, r2Names})).toEqual(["R2 bucket 'my-process' was not found"]);
   });
 });
