@@ -1,11 +1,11 @@
-# Technical Stack Guide — App Template
+# Technical Stack Guide — Companion App
 
 **Audience:** LLM coding agents first, humans second (see `## For Humans Only`).
 **Scope:** The exact technology consumed by the two deployable work products in this repository:
 
 ```html
 <df-standard-pioneer-auth-wrapper headless>
-  <df-app-template></df-app-template>
+  <df-companion-app></df-companion-app>
 </df-standard-pioneer-auth-wrapper>
 ```
 
@@ -15,7 +15,7 @@ that applies to the technology these two components actually consume is retained
 
 The repository additionally carries two reusable `@df/ui-lit` components that are the canonical
 MD3 spec-only reference implementations (see §5 step 2): `<df-segmented-button>` and
-`<df-upload-link>` (§6.3). They are not part of the App Template deployable, but they define
+`<df-upload-link>` (§6.3). They are not part of the Companion App deployable, but they define
 how spec-only MD3 patterns are built here.
 
 ---
@@ -37,11 +37,11 @@ how spec-only MD3 patterns are built here.
   | Shared types/interfaces | `packages/types/src/` | `@df/types` |
   | Signals + stores (all side effects) | `packages/state/src/stores/`, `packages/state/src/utils/` | `@df/state` |
   | **All UI widgets & reusable components** | `packages/ui-lit/src/` | `@df/ui-lit` or `@df/ui-lit/<component>` |
-  | **Top-level app container & bootstrap only** | `apps/<app>/src/` (e.g., `apps/df-app-template/src/`) | relative imports (only `main.ts`, `configure-backend.ts`, and `<app-name>.ts`) |
+  | **Top-level app container & bootstrap only** | `apps/<app>/src/` (e.g., `apps/companion-app/src/`) | relative imports (only `main.ts`, `configure-backend.ts`, and `<app-name>.ts`) |
   | Backend (servers) | `services/workers/*` | never imported by browser code |
   | Build/deploy/maintenance scripts | `tools/*` (each a pnpm workspace) | run via root `package.json` scripts or `pnpm --filter` |
 - **Container vs. widget rule (mandatory):** `apps/<app>/src/` is strictly limited to the single
-  top-level app container element (e.g., `<df-app-template>`), the `main.ts` entry point, and
+  top-level app container element (e.g., `<df-companion-app>`), the `main.ts` entry point, and
   app-level bootstrap/configuration (`configure-backend.ts`). **Never** place individual UI widgets,
   panels, cards, dialogs, forms, or managers inside `apps/<app>/src/`. Every UI widget belongs in
   `packages/ui-lit/src/` so that virtually all UI widgets are built, exported, and treated as
@@ -81,12 +81,12 @@ how spec-only MD3 patterns are built here.
 - **Component pattern:**
   ```typescript
   import {SignalWatcher} from '@lit-labs/signals';
-  import {appTemplateState} from '@df/state';
+  import {companionAppState} from '@df/state';
 
   @customElement('my-component')
   export class MyComponent extends SignalWatcher(LitElement) {
     override render() {
-      const state = appTemplateState.get();
+      const state = companionAppState.get();
       return html`...`;
     }
   }
@@ -101,13 +101,13 @@ how spec-only MD3 patterns are built here.
 - **Properties (`@property`) are for static configuration only** (variants, labels, identifiers
   like `headless`), never for reactive shared data.
 - **Events relay user intent only.** Naming: `df-[component-name]-[action-type]`, e.g.
-  `df-app-template-intake`, `df-standard-pioneer-auth-wrapper-user-changed`. Always
+  `df-companion-app-intake`, `df-standard-pioneer-auth-wrapper-user-changed`. Always
   `{detail, bubbles: true, composed: true}` with a typed payload.
 - **Reference implementations in this repo:**
   `packages/ui-lit/src/df-standard-pioneer-auth-wrapper.ts` (auth boundary, SignalWatcher),
   `packages/ui-lit/src/df-segmented-button.ts` and `packages/ui-lit/src/df-upload-link.ts` (reusable UI widgets),
-  `packages/state/src/stores/app-template.store.ts` and `cf-auth.store.ts` (stores),
-  `apps/df-app-template/src/df-app-template.ts` (top-level app container + event wiring).
+  `packages/state/src/stores/companion-app.store.ts` and `cf-auth.store.ts` (stores),
+  `apps/companion-app/src/df-companion-app.ts` (top-level app container + event wiring).
 
 ## 4. Lit Implementation Rules
 
@@ -217,33 +217,33 @@ how spec-only MD3 patterns are built here.
   `startCfLoginRedirect` from `@df/state` (`cf-auth.store.ts`); user type is `CfUser` from
   `@df/types`.
 - Emits `df-standard-pioneer-auth-wrapper-user-changed` (`detail: {newValue}`) on auth state
-  transitions; `df-app-template` listens on `document` for it to trigger data loading.
+  transitions; `df-companion-app` listens on `document` for it to trigger data loading.
 - Auth boundary rule: authentication guards belong in wrappers/host shells like this component,
   never inside presentation components.
 - Standalone bundle: `packages/ui-lit/dist/df-standard-pioneer-auth-wrapper.bundled.js`
   (built by `packages/ui-lit/rollup.config.js`). **Do not** include it on a page that already
-  loads the App Template app bundle — the app bundle registers the wrapper itself.
+  loads the Companion App app bundle — the app bundle registers the wrapper itself.
 
-### 6.2 `<df-app-template>` (`apps/df-app-template`)
+### 6.2 `<df-companion-app>` (`apps/companion-app`)
 
-- **Top-level container only:** `apps/df-app-template/src/` is the app shell/container
-  (`df-app-template.ts`), entry point (`main.ts`), and backend bootstrap (`configure-backend.ts`).
+- **Top-level container only:** `apps/companion-app/src/` is the app shell/container
+  (`df-companion-app.ts`), entry point (`main.ts`), and backend bootstrap (`configure-backend.ts`).
   All reusable UI widgets (panels, managers, dialogs, forms, cards) belong in `packages/ui-lit/src/`
-  and are imported from `@df/ui-lit/...`, not authored inside `apps/df-app-template/src/`.
-  *(Note: any legacy sub-component files currently in `apps/df-app-template/src/` are slated for
+  and are imported from `@df/ui-lit/...`, not authored inside `apps/companion-app/src/`.
+  *(Note: any legacy sub-component files currently in `apps/companion-app/src/` are slated for
   removal and must not be copied or extended as a pattern.)*
 - Entry point `src/main.ts` imports, in order: `configure-backend.js`,
   `@df/ui-lit/df-standard-pioneer-auth-wrapper`, any `@df/ui-lit/*` widgets used by the shell,
-  then `df-app-template.js`, and injects global styles + MD3 tokens.
+  then `df-companion-app.js`, and injects global styles + MD3 tokens.
 - Backend origin resolution: `src/configure-backend.ts` sets
-  `window.__DF_APP_TEMPLATE_CONFIG__ = {backendOrigin: import.meta.env.VITE_APP_TEMPLATE_BACKEND_ORIGIN || window.location.origin}`.
+  `window.__DF_COMPANION_APP_CONFIG__ = {backendOrigin: import.meta.env.VITE_COMPANION_APP_BACKEND_ORIGIN || window.location.origin}`.
   All store requests go through `resolveBackendUrl()`
-  (`packages/state/src/utils/app-template-backend-url.ts`), keeping requests same-origin by
+  (`packages/state/src/utils/companion-app-backend-url.ts`), keeping requests same-origin by
   default.
 
 ### 6.3 MD3 spec-only reference components (`packages/ui-lit`)
 
-Not part of the App Template deployable; included as reusable components and as the canonical
+Not part of the Companion App deployable; included as reusable components and as the canonical
 examples of §5 step 2 (implementing an MD3-specified pattern that `@material/web` does not ship).
 
 - **`<df-segmented-button>`** — implements the MD3 segmented-button spec
@@ -268,7 +268,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   import {setUploadHandler} from '@df/ui-lit/df-upload-link-store';
 
   setUploadHandler(async (file, uploadIdentifier, onProgress) => {
-    // e.g. POST to a Cloudflare Worker that writes to R2 (mirror the app-template
+    // e.g. POST to a Cloudflare Worker that writes to R2 (mirror the companion-app
     // worker's photo pattern), reporting onProgress(0..1) as bytes are sent.
     return {downloadUrl, storagePath};
   });
@@ -283,31 +283,31 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 ## 7. Backend: Cloudflare Workers (servers live in `services/workers/`)
 
 - **Two Workers, both TypeScript + Wrangler (`wrangler` CLI, `vitest` tests, `tsc --noEmit` build):**
-  - `services/workers/df-app-template` — inventory API on `/api/*`; bindings: **D1** (`DB`,
-    SQL schema in `migrations/0001_initial.sql`) and **R2** (`PHOTOS`, part photos). Failed R2
+  - `services/workers/companion-api` — inventory API on `/api/*`; bindings: **D1** (`DB`,
+    SQL schema in `migrations/0001_initial.sql`) and **R2** (`STORAGE`, part photos). Failed R2
     deletions are queued in D1 and retried by an hourly scheduled event.
-  - `services/workers/df-standard-pioneer-auth` — Access session endpoints:
+  - `services/workers/companion-auth` — Access session endpoints:
     `GET /cf-auth/_protected/whoami`, `GET /cf-auth/_protected/login` (`?mode=popup` optional).
     Logout is Cloudflare's own `/cdn-cgi/access/logout`.
 - **Identity rule (security-critical):** Workers trust ONLY `context.access.getIdentity()` from
   Cloudflare's Access binding — never a browser-supplied header. Identity responses are `no-store`;
   no tokens or secrets are stored.
 - **Deployment profile is the single source of truth:**
-  `services/workers/df-app-template/deployment/production.json` (schemaVersion 1) defines the
+  `services/workers/companion-api/deployment/production.json` (schemaVersion 1) defines the
   site origin, account ID, exactly two approved user emails, routes (`/api/*`,
   `/cf-auth/_protected/*`, logout path), Worker names, shared D1/R2 names/IDs, and the local-dev
-  simulated Access identity. `tools/deploy-scripts/src/app-template-deployment-config.mjs`
-  validates it; `run-app-template-worker.mjs` generates per-environment
+  simulated Access identity. `tools/deploy-scripts/src/companion-app-deployment-config.mjs`
+  validates it; `run-companion-app-worker.mjs` generates per-environment
   `wrangler.generated.jsonc` files from it (gitignored, deleted after use). Never hand-edit
   production hosts/users into `wrangler.jsonc`.
 - **Commands:**
   ```bash
-  pnpm --filter @df/app-template-worker db:migrate:local   # apply D1 migrations locally
-  pnpm --filter @df/app-template-worker dev                # API worker on 127.0.0.1:8788
-  pnpm --filter @df/standard-pioneer-auth-worker dev         # auth worker on 127.0.0.1:8787
-  pnpm validate:app-template-profile                        # non-destructive profile check
-  pnpm --filter @df/app-template-worker preflight           # account/resource preflight
-  pnpm deploy:app-template-workers -- --confirm-access-policy --apply-migrations
+  pnpm --filter @df/companion-api-worker db:migrate:local   # apply D1 migrations locally
+  pnpm --filter @df/companion-api-worker dev                # API worker on 127.0.0.1:8788
+  pnpm --filter @df/companion-auth-worker dev         # auth worker on 127.0.0.1:8787
+  pnpm validate:companion-app-profile                        # non-destructive profile check
+  pnpm --filter @df/companion-api-worker preflight           # account/resource preflight
+  pnpm deploy:companion-app-workers -- --confirm-access-policy --apply-migrations
   ```
 - **Production prerequisites (account-owner tasks, deployment is blocked until done):** zone
   active and proxied through Cloudflare; Access applications for `<origin>/api/*` and
@@ -319,15 +319,15 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 ## 8. Dev Servers and Local Workflow (Vite)
 
 - Each app exposes `dev` / `start:test` scripts launching **Vite** on a dedicated strict port.
-  `df-app-template` uses **port 4178** and proxies `/api` → `127.0.0.1:8788`,
+  `companion-app` uses **port 4178** and proxies `/api` → `127.0.0.1:8788`,
   `/cf-auth` and `/cdn-cgi` → `127.0.0.1:8787` (see `vite.config.ts`), so everything is
   same-origin locally.
 - Full local loop:
   ```bash
-  pnpm --filter @df/app-template-worker db:migrate:local
-  pnpm --filter @df/app-template-worker dev
-  pnpm --filter @df/standard-pioneer-auth-worker dev
-  pnpm --filter @df/df-app-template dev   # http://127.0.0.1:4178
+  pnpm --filter @df/companion-api-worker db:migrate:local
+  pnpm --filter @df/companion-api-worker dev
+  pnpm --filter @df/companion-auth-worker dev
+  pnpm --filter @df/companion-app dev   # http://127.0.0.1:4178
   ```
 - Environment detection in browser code uses `import.meta.env` (`DEV`/`PROD`/`MODE`); Rollup
   production builds replace `import.meta.env` wholesale (see §9), so only statically replaceable
@@ -340,25 +340,25 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 - **Two build paths per app:**
   - `build` = `tsc && vite build` (dev/preview/Playwright artifact, hashed assets).
   - `build:rollup` = `tsc` then Rollup → **single self-contained file**
-    `dist/bundle/df-app-template.js` (resolve + replace + terser + summary + visualizer;
+    `dist/bundle/companion-app.js` (resolve + replace + terser + summary + visualizer;
     `inlineDynamicImports: true`, sourcemap, `Reflect.decorate` nulled).
-- The app's `rollup.config.js` injects `VITE_APP_TEMPLATE_BACKEND_ORIGIN` from the deployment
+- The app's `rollup.config.js` injects `VITE_COMPANION_APP_BACKEND_ORIGIN` from the deployment
   profile's public `siteOrigin` — the HTML never duplicates the origin.
 - **Release + copy pipeline (from repo root):**
   ```bash
-  pnpm bundle:release df-app-template        # build:rollup + .bundle-manifest.json (YYMMDDHHMM tag)
-  pnpm deploy:copy-bundle df-app-template /absolute/path/to/site/static/wc
+  pnpm bundle:release companion-app        # build:rollup + .bundle-manifest.json (YYMMDDHHMM tag)
+  pnpm deploy:copy-bundle companion-app /absolute/path/to/site/static/wc
   ```
   `deploy:copy-bundle` auto-detects `build:rollup` vs `build:bundle`, copies artifacts, and
-  generates the site's `inner.html` + `move-me/df-app-template/index.html`. Defaults
+  generates the site's `inner.html` + `move-me/companion-app/index.html`. Defaults
   (`DEFAULT_MPA_PATH`, `BUNDLE_IFRAME_HEIGHT`) come from root `.env.deploy`, overridable per-app
   in `apps/<app>/.env.deploy` or by an explicit target argument.
 - **Host-page integration (consuming site):**
   ```html
   <df-standard-pioneer-auth-wrapper headless>
-    <df-app-template></df-app-template>
+    <df-companion-app></df-companion-app>
   </df-standard-pioneer-auth-wrapper>
-  <script type="module" src="/wc/df-app-template.js"></script>
+  <script type="module" src="/wc/companion-app.js"></script>
   ```
   `_bundle/inner.html` is the minimal inner page; `_bundle/outer.html` is the iframe wrapper
   (height from `BUNDLE_IFRAME_HEIGHT`). Loading options by use case: `<iframe loading="lazy">`
@@ -378,7 +378,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   - `packages/ui-lit` — component tests in `src/__tests__/` (instantiate element, await
     `updateComplete`, assert rendered state).
   - Workers — pure `handleRequest(...)` unit tests in `services/workers/*/test/`.
-  - Deploy scripts — `tools/deploy-scripts/app-template-tests/`.
+  - Deploy scripts — `tools/deploy-scripts/companion-app-tests/`.
 - **Playwright** (integration): specs in `apps/<app>/tests/integration/*.spec.ts`; root
   `playwright.config.ts` **auto-discovers** every app that has `vite.config.ts` plus a
   `start:test` script and a detectable port — no manual project registration needed. Cloudflare
@@ -392,7 +392,7 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   pnpm exec playwright install --with-deps   # once per machine
   pnpm test                                  # clean ports, then all workspace tests via Turbo
   pnpm test:integration                      # Playwright layer only
-  pnpm --filter @df/df-app-template test   # this app's integration suite (port 4178)
+  pnpm --filter @df/companion-app test   # this app's integration suite (port 4178)
   ```
 - Integration-test definition: render from the real entry point, components wired to real stores,
   only external network traffic mocked.
@@ -404,12 +404,12 @@ pnpm build                                        # full graph, dependency-order
 pnpm lint                                         # ESLint incl. @df/md3/enforce-md3
 pnpm --filter @df/state test
 pnpm --filter @df/ui-lit test
-pnpm --filter @df/app-template-worker test
-pnpm --filter @df/standard-pioneer-auth-worker test
+pnpm --filter @df/companion-api-worker test
+pnpm --filter @df/companion-auth-worker test
 pnpm --filter @df/deploy-scripts test
-pnpm --filter @df/df-app-template test          # Playwright
-pnpm --filter @df/df-app-template build:rollup  # production bundle
-pnpm validate:app-template-profile              # deployment profile schema check
+pnpm --filter @df/companion-app test          # Playwright
+pnpm --filter @df/companion-app build:rollup  # production bundle
+pnpm validate:companion-app-profile              # deployment profile schema check
 ```
 
 ## 12. Common Pitfalls (ranked by frequency of damage)
@@ -443,9 +443,9 @@ pnpm validate:app-template-profile              # deployment profile schema chec
 
 ### Three Tab Dev Launch
 
-1. pnpm --filter @df/app-template-worker dev
-2. pnpm --filter @df/standard-pioneer-auth-worker dev
-3. pnpm --filter @df/df-app-template dev
+1. pnpm --filter @df/companion-api-worker dev
+2. pnpm --filter @df/companion-auth-worker dev
+3. pnpm --filter @df/companion-app dev
 
 - **Why signals-first?** The architecture follows Justin Fagnani's
   [Reactive State with Signals in Lit](https://justinfagnani.com/2024/10/09/reactive-state-with-signals-in-lit/).
@@ -465,7 +465,7 @@ pnpm validate:app-template-profile              # deployment profile schema chec
   `CREATING_COMPLIANT_UI_COMPONENTS`, `CANONICAL_TYPE_DEFINITIONS`, `WC_NEW_V_EXISTING`,
   `TESTING_INTEGRATION`, `TESTING_ARCHITECTURE_PATTERNS`, `BUNDLE_DEPLOYMENT`,
   `BUNDLE_PERFORMANCE_AND_IMPORTS`, `WC_APP_DEPLOYMENT`, `STANDARDS_COMPLIANCE_TROUBLESHOOTING`,
-  `STANDARDS_EXEMPTION_PROCESS`, `GLOSSARY`, and `README` (tier system), plus the App Template
+  `STANDARDS_EXEMPTION_PROCESS`, `GLOSSARY`, and `README` (tier system), plus the Companion App
   app and pioneer-auth Worker READMEs. Guides covering Firebase, RBAC/Firestore, Storybook,
   VS Code extensions, markdown tooling, OpenClaw, and multi-agent workflow process were reviewed
   and excluded as out of scope for these two work products.

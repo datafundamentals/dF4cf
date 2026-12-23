@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "copy-bundle": "node src/copy-app-bundle.mjs",
-    "test": "vitest run app-template-tests"
+    "test": "vitest run companion-app-tests"
   },
   "dependencies": {
   }

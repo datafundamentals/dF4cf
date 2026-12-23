@@ -6,7 +6,7 @@ import type {
   ExampleKvCrudState,
   ExampleKvCrudUpdateInput,
 } from '@df/types';
-import {resolveBackendUrl} from '../utils/app-template-backend-url.js';
+import {resolveBackendUrl} from '../utils/companion-app-backend-url.js';
 
 const itemsSignal = signal<ExampleKvCrudRecord[]>([]);
 const loadingSignal = signal(false);

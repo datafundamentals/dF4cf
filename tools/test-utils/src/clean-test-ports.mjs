@@ -11,7 +11,7 @@ import {existsSync} from 'fs';
 
 // Ports used by test servers
 const TEST_PORTS = [
-  4178, // df-app-template
+  4178, // companion-app
 ];
 
 console.log('Cleaning up test ports...');

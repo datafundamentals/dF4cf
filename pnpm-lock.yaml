@@ -63,7 +63,7 @@ importers:
         specifier: ^3.2.4
         version: 3.2.7(@types/node@26.6.12)(@vitest/ui@3.2.7)(happy-dom@20.0.1)(terser@5.51.4)
 
-  apps/df-app-template:
+  apps/companion-app:
     dependencies:
       '@df/state':
         specifier: workspace:*
@@ -141,7 +141,7 @@ importers:
         specifier: ^5.9.2
         version: 5.9.3
 
-  services/workers/df-app-template:
+  services/workers/companion-api:
     devDependencies:
       typescript:
         specifier: ^5.9.2
@@ -153,7 +153,7 @@ importers:
         specifier: 4.128.0
         version: 4.128.0
 
-  services/workers/df-standard-pioneer-auth:
+  services/workers/companion-auth:
     dependencies:
       '@df/types':
         specifier: workspace:*

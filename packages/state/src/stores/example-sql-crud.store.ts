@@ -6,7 +6,7 @@ import type {
   ExampleSqlCrudState,
   ExampleSqlCrudUpdateInput,
 } from '@df/types';
-import {resolveBackendUrl} from '../utils/app-template-backend-url.js';
+import {resolveBackendUrl} from '../utils/companion-app-backend-url.js';
 
 const itemsSignal = signal<ExampleSqlCrudRecord[]>([]);
 const loadingSignal = signal(false);

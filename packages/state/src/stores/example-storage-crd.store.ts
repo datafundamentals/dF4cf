@@ -5,7 +5,7 @@ import type {
   ExampleStorageCrdState,
   ExampleStorageCrdUploadResponse,
 } from '@df/types';
-import {resolveBackendUrl} from '../utils/app-template-backend-url.js';
+import {resolveBackendUrl} from '../utils/companion-app-backend-url.js';
 
 const itemsSignal = signal<ExampleStorageCrdRecord[]>([]);
 const loadingSignal = signal(false);
