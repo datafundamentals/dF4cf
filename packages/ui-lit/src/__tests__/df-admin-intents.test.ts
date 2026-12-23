@@ -184,11 +184,94 @@ describe('df-admin-intents', () => {
     expect(intentState.get().items[0].status).toBe('active');
   });
 
-  it('shows a waiting finding without offering to change it', async () => {
-    items = [intent({status: 'waiting', type: null, statement: 'Finding. Please resolve: x'})];
-    const {root} = await panel();
+  const finding = (fields: Partial<Intent> = {}) =>
+    intent({
+      status: 'waiting',
+      type: null,
+      statement: 'Finding. Please resolve: the briefing never arrived',
+      finding: {count: 1, wished: 'A briefing by 08:00'},
+      ...fields,
+    });
 
-    expect(root.querySelector('li.waiting .kind')?.textContent).toContain('Waiting for you');
+  async function typeInto(root: ShadowRoot, selector: string, value: string) {
+    const field = root.querySelector<HTMLInputElement>(selector)!;
+    field.value = value;
+    field.dispatchEvent(new Event('input'));
+  }
+
+  it('writes a reported problem as a waiting finding', async () => {
+    const {root, click, settle, statements} = await panel();
+
+    await click('.open-report');
+    await typeInto(root, '.happened', 'the briefing never arrived');
+    await typeInto(root, '.wished', 'A briefing by 08:00');
+    await settle();
+    await click('.save-report');
+
+    expect(sent[0].body).toEqual({
+      status: 'waiting',
+      statement: 'Finding. Please resolve: the briefing never arrived',
+      finding: {wished: 'A briefing by 08:00'},
+    });
+    expect(statements()).toEqual(['Finding. Please resolve: the briefing never arrived']);
+    expect(root.querySelector('.save-report')).toBeNull();
+  });
+
+  it('turns a finding into an intent, starting from what should have happened', async () => {
+    items = [finding()];
+    const {root, click, submit, form} = await panel();
     expect(root.querySelector('.edit, .retire, .restore')).toBeNull();
+
+    await click('.resolve');
+    const field = form().shadowRoot!.querySelector<HTMLInputElement>('.statement')!;
+    expect(field.value).toBe('A briefing by 08:00');
+    await submit({type: 'find-a-way-invariant', statement: field.value, reason: ''});
+
+    expect(sent[0].body).toMatchObject({
+      revision: 1,
+      status: 'active',
+      type: 'find-a-way-invariant',
+      statement: 'A briefing by 08:00',
+    });
+    expect(form().editingItem).toBeNull();
+  });
+
+  it('counts a repeat', async () => {
+    items = [finding()];
+    const {click} = await panel();
+
+    await click('.again');
+
+    expect(sent[0].body).toEqual({revision: 1, finding: {count: 2}});
+  });
+
+  it('retires a finding only with a note', async () => {
+    items = [finding()];
+    const {root, click, settle} = await panel();
+
+    await click('.dismiss');
+    expect(root.querySelector('.confirm-dismiss')!.hasAttribute('disabled')).toBe(true);
+    await typeInto(root, '.dismissal md-outlined-text-field', 'Added a retry');
+    await settle();
+    await click('.confirm-dismiss');
+
+    expect(sent[0].body).toEqual({
+      revision: 1,
+      status: 'retired',
+      finding: {resolution: 'Added a retry'},
+    });
+  });
+
+  it('reopens a retired finding', async () => {
+    items = [finding({status: 'retired', finding: {count: 1, resolution: 'Dismissed'}})];
+    const {root, click, settle} = await panel();
+    const toggle = root.querySelector<HTMLElement & {selected: boolean}>('md-switch')!;
+    toggle.selected = true;
+    toggle.dispatchEvent(new Event('change'));
+    await settle();
+
+    await click('.reopen');
+
+    expect(sent[0].body).toEqual({revision: 1, status: 'waiting'});
   });
 });

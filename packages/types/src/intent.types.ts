@@ -32,10 +32,13 @@ export interface Intent {
 }
 
 export interface IntentCreateInput {
-  type: IntentType;
+  /** Required unless a finding is being written, which has no type until it is resolved. */
+  type?: IntentType;
   statement: string;
   reason?: string;
   relatedTo?: string[];
+  status?: 'waiting';
+  finding?: {wished?: string};
 }
 
 export interface IntentChanges {
@@ -43,6 +46,7 @@ export interface IntentChanges {
   type?: IntentType;
   statement?: string;
   reason?: string;
+  finding?: Partial<IntentFinding>;
 }
 
 export interface IntentState {

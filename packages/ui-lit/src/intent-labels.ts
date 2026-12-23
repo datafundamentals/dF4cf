@@ -14,3 +14,6 @@ export const offeredTypes: ReadonlyArray<{type: IntentType; label: string; help:
 /** An intent may have a type the panel does not offer; it keeps its own name. */
 export const typeLabel = (type: IntentType | null): string =>
   offeredTypes.find((entry) => entry.type === type)?.label ?? type ?? 'No type yet';
+
+/** A finding's statement begins with this. See SAitL's docs/INTENT_FORMAT.md. */
+export const findingPrefix = 'Finding. Please resolve:';

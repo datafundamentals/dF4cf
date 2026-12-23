@@ -1,6 +1,6 @@
 # Admin Panel Specification
 
-Status: draft 1. Steps 1 and 2 of the build order are built.
+Status: draft 1. Steps 1 to 3 of the build order are built.
 
 The Admin panel is a tab in the Companion App, and the only place intents are created or changed. The data it keeps is defined by SAitL in [INTENT_FORMAT.md](https://github.com/standardpioneer/SAITL/blob/main/docs/INTENT_FORMAT.md). This document says how the panel behaves. Every approved user of the app is an admin.
 
@@ -51,7 +51,7 @@ There is no delete request. A `PUT` names the revision it was editing, and is re
 
 1. Tables, API and tests. **Built.**
 2. The tab: list, add, edit, retire, restore, history. **Built**, beside the example sections.
-3. Findings: waiting items, written by hand through the panel.
+3. Findings: waiting items, written by hand through the panel. **Built.** A repeat is counted with *Happened again*, and a finding retired by mistake can be reopened.
 4. The what-versus-how check.
 
 Agents writing findings themselves waits until a Supervising Agent exists, along with a way for it to sign in.

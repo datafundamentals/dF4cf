@@ -6,7 +6,7 @@ import type {Intent, IntentChanges} from '@df/types';
 import './material-design-init.js';
 import './df-admin-intent-form.js';
 import type {IntentFormValue} from './df-admin-intent-form.js';
-import {typeLabel} from './intent-labels.js';
+import {findingPrefix, typeLabel} from './intent-labels.js';
 
 /**
  * The Admin panel: the only place intents are created or changed. See docs/ADMIN_PANEL_SPEC.md.
@@ -20,6 +20,10 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
   @state() declare private answer: string;
   @state() declare private showRetired: boolean;
   @state() declare private history: {id: string; revisions: Intent[]} | null;
+  /** The open problem report, or null. */
+  @state() declare private report: {happened: string; wished: string} | null;
+  /** The finding being dismissed, and the note of what was done. */
+  @state() declare private dismissing: {id: string; note: string} | null;
 
   constructor() {
     super();
@@ -28,6 +32,8 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
     this.answer = '';
     this.showRetired = false;
     this.history = null;
+    this.report = null;
+    this.dismissing = null;
   }
 
   static override styles = css`
@@ -51,6 +57,7 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
       border: 2px solid var(--md-sys-color-primary, #174c3d); background: var(--md-sys-color-surface, #fff);
     }
     .question p { margin: 0; }
+    .dismissal { display: grid; gap: 8px; }
     ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
     li.intent {
       display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px;
@@ -64,6 +71,14 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
     .actions { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
     ol { margin: 0; padding-left: 20px; display: grid; gap: 6px; font-size: 0.88rem; }
   `;
+
+  override updated(changed: Map<string, unknown>): void {
+    // The form is above the list; bring it to whoever chose an item far down.
+    const before = changed.get('editingItem') as Intent | null | undefined;
+    if (this.editingItem && before?.id !== this.editingItem.id) {
+      this.renderRoot.querySelector('df-admin-intent-form')?.scrollIntoView?.({block: 'nearest'});
+    }
+  }
 
   override render() {
     const {items, version, loading, saving, error} = intentState.get();
@@ -106,6 +121,14 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
 
         ${this.asking ? this.renderQuestion(this.asking, saving) : nothing}
 
+        ${this.report
+          ? this.renderReport(this.report, saving)
+          : html`<div>
+              <md-text-button type="button" class="open-report" @click=${() => (this.report = {happened: '', wished: ''})}>
+                Report something that went wrong
+              </md-text-button>
+            </div>`}
+
         ${shown.length === 0
           ? html`<p class="empty">${loading ? 'Loading intents…' : 'No intents yet. Add the first one above.'}</p>`
           : html`<ul>${shown.map((item) => this.renderIntent(item, saving))}</ul>`}
@@ -143,6 +166,66 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
     `;
   }
 
+  private renderReport(report: {happened: string; wished: string}, saving: boolean) {
+    const field = (name: 'happened' | 'wished', label: string, max: number) => html`
+      <md-outlined-text-field
+        class=${name}
+        label=${label}
+        maxlength=${max}
+        .value=${report[name]}
+        ?disabled=${saving}
+        @input=${(event: Event) => {
+          this.report = {...this.report!, [name]: (event.target as HTMLInputElement).value};
+        }}
+      ></md-outlined-text-field>`;
+    return html`
+      <div class="question" role="group" aria-label="Report something that went wrong">
+        <p><strong>Report something that went wrong</strong></p>
+        ${field('happened', 'What happened', 1000 - findingPrefix.length - 1)}
+        ${field('wished', 'What should have happened (optional)', 1000)}
+        <p class="meta">It waits in the list and changes nothing until you resolve it.</p>
+        <div class="actions">
+          <md-text-button type="button" @click=${() => (this.report = null)}>Cancel</md-text-button>
+          <md-filled-button
+            type="button"
+            class="save-report"
+            ?disabled=${saving || !report.happened.trim()}
+            @click=${this.saveReport}
+          >
+            Report it
+          </md-filled-button>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderDismissal(item: Intent, note: string, saving: boolean) {
+    return html`
+      <div class="dismissal">
+        <md-outlined-text-field
+          label="What was done about it"
+          maxlength="1000"
+          .value=${note}
+          ?disabled=${saving}
+          @input=${(event: Event) => {
+            this.dismissing = {id: item.id, note: (event.target as HTMLInputElement).value};
+          }}
+        ></md-outlined-text-field>
+        <div class="actions">
+          <md-text-button type="button" @click=${() => (this.dismissing = null)}>Cancel</md-text-button>
+          <md-filled-button
+            type="button"
+            class="confirm-dismiss"
+            ?disabled=${saving || !note.trim()}
+            @click=${() => this.change(item, {status: 'retired', finding: {resolution: note.trim()}})}
+          >
+            Retire it
+          </md-filled-button>
+        </div>
+      </div>
+    `;
+  }
+
   private renderIntent(item: Intent, saving: boolean) {
     const open = this.history?.id === item.id ? this.history : null;
     return html`
@@ -157,9 +240,7 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
           <div class="meta">
             by ${item.author}, ${new Date(item.date).toLocaleString()}, revision ${item.revision}
           </div>
-          ${item.status === 'waiting'
-            ? html`<div class="meta">Resolving a finding here is not built yet.</div>`
-            : nothing}
+          ${item.finding ? this.renderFindingDetails(item) : nothing}
         </div>
         <div class="actions">
           <md-text-button type="button" class="history" @click=${() => this.toggleHistory(item.id)}>
@@ -175,12 +256,33 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
                 </md-text-button>
               `
             : nothing}
+          ${item.status === 'waiting'
+            ? html`
+                <md-text-button type="button" class="again" ?disabled=${saving} @click=${() => this.change(item, {finding: {count: item.finding!.count + 1}})}>
+                  Happened again
+                </md-text-button>
+                <md-text-button type="button" class="dismiss" ?disabled=${saving} @click=${() => (this.dismissing = {id: item.id, note: ''})}>
+                  Retire with a note
+                </md-text-button>
+                <md-outlined-button type="button" class="resolve" ?disabled=${saving} @click=${() => (this.editingItem = item)}>
+                  Make it an intent
+                </md-outlined-button>
+              `
+            : nothing}
+          ${item.status === 'retired' && !item.type && item.finding
+            ? html`<md-outlined-button type="button" class="reopen" ?disabled=${saving} @click=${() => this.change(item, {status: 'waiting'})}>
+                Reopen
+              </md-outlined-button>`
+            : nothing}
           ${item.status === 'retired' && item.type
             ? html`<md-outlined-button type="button" class="restore" ?disabled=${saving} @click=${() => this.change(item, {status: 'active'})}>
                 Restore
               </md-outlined-button>`
             : nothing}
         </div>
+        ${this.dismissing?.id === item.id && item.status === 'waiting'
+          ? this.renderDismissal(item, this.dismissing.note, saving)
+          : nothing}
         ${open
           ? html`<ol>
               ${open.revisions.map(
@@ -198,11 +300,40 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
     `;
   }
 
+  private renderFindingDetails({status, finding}: Intent) {
+    const times = finding!.count === 1 ? 'once' : `${finding!.count} times`;
+    return html`
+      <div class="meta details">
+        ${status === 'waiting' ? `Happened ${times}.` : `From a finding that happened ${times}.`}
+        ${finding!.wished ? `Should have happened: ${finding!.wished}` : nothing}
+      </div>
+      ${status === 'retired' && finding!.resolution
+        ? html`<div class="meta">Done about it: ${finding!.resolution}</div>`
+        : nothing}
+    `;
+  }
+
+  private saveReport = async (): Promise<void> => {
+    if (!this.report) return;
+    const wished = this.report.wished.trim();
+    try {
+      await addIntent({
+        status: 'waiting',
+        statement: `${findingPrefix} ${this.report.happened.trim()}`,
+        ...(wished ? {finding: {wished}} : {}),
+      });
+      this.report = null;
+    } catch { /* The store publishes the error, and the report stays for another try. */ }
+  };
+
   private handleSubmit = async (event: CustomEvent<IntentFormValue>): Promise<void> => {
     const editing = this.editingItem;
     try {
       const saved = editing
-        ? await reviseIntent(editing.id, editing.revision, event.detail)
+        ? await reviseIntent(editing.id, editing.revision, {
+            ...event.detail,
+            ...(editing.status === 'waiting' ? {status: 'active' as const} : {}),
+          })
         : await addIntent(event.detail);
       this.editingItem = null;
       // With no item being edited both before and after an add, the form must be told to clear.
@@ -251,8 +382,10 @@ export class DfAdminIntents extends SignalWatcher(LitElement) {
 
   private async change(item: Intent, changes: IntentChanges): Promise<void> {
     try {
-      await reviseIntent(item.id, item.revision, changes);
-      if (this.editingItem?.id === item.id) this.editingItem = null;
+      const saved = await reviseIntent(item.id, item.revision, changes);
+      // A repeat leaves the finding open, so whatever is being written about it stays.
+      if (this.editingItem?.id === item.id) this.editingItem = changes.status ? null : saved;
+      if (changes.status) this.dismissing = null;
       if (this.asking?.id === item.id) this.closeQuestion();
       await this.refreshHistory(item.id);
     } catch { /* The store publishes the error. */ }

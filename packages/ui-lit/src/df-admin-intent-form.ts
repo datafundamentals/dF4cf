@@ -11,7 +11,7 @@ export interface IntentFormValue {
 }
 
 /**
- * Adds an intent, or edits `editingItem`.
+ * Adds an intent, edits `editingItem`, or turns it into an intent if it is a waiting finding.
  * Emits `df-admin-intent-form-submit` and `df-admin-intent-form-cancel`.
  */
 @customElement('df-admin-intent-form')
@@ -38,6 +38,7 @@ export class DfAdminIntentForm extends LitElement {
     md-outlined-select { max-width: 320px; }
     md-outlined-text-field { width: 100%; }
     .help { margin: -6px 0 0; font-size: 0.85rem; color: var(--md-sys-color-on-surface-variant, #4d5d54); }
+    .resolving { margin: 0; font-weight: 600; white-space: pre-wrap; }
     .actions { display: flex; flex-wrap: wrap; gap: 10px; }
   `;
 
@@ -50,19 +51,27 @@ export class DfAdminIntentForm extends LitElement {
   }
 
   public reset(): void {
-    this.typeValue = this.editingItem?.type ?? 'invariant';
-    this.statementValue = this.editingItem?.statement ?? '';
+    // A finding describes what happened; the intent says what should be true instead.
+    const finding = this.editingItem?.status === 'waiting' ? this.editingItem : null;
+    this.typeValue = finding ? 'find-a-way-invariant' : (this.editingItem?.type ?? 'invariant');
+    this.statementValue = finding
+      ? (finding.finding?.wished ?? '')
+      : (this.editingItem?.statement ?? '');
     this.reasonValue = '';
   }
 
   override render() {
     const isEditing = this.editingItem !== null;
+    const isResolving = this.editingItem?.status === 'waiting';
     const offered = offeredTypes.some((entry) => entry.type === this.typeValue);
     const types = offered
       ? offeredTypes
       : [...offeredTypes, {type: this.typeValue, label: typeLabel(this.typeValue), help: ''}];
     return html`
       <form @submit=${this.handleSubmit}>
+        ${isResolving
+          ? html`<p class="resolving">${this.editingItem?.statement}</p>`
+          : nothing}
         <md-outlined-select
           label="Kind"
           ?disabled=${this.saving}
@@ -94,7 +103,7 @@ export class DfAdminIntentForm extends LitElement {
         ></md-outlined-text-field>
         <md-outlined-text-field
           class="reason"
-          label=${isEditing ? 'Why this change (optional)' : 'Because (optional)'}
+          label=${isEditing && !isResolving ? 'Why this change (optional)' : 'Because (optional)'}
           maxlength="500"
           .value=${this.reasonValue}
           ?disabled=${this.saving}
@@ -104,7 +113,7 @@ export class DfAdminIntentForm extends LitElement {
         ></md-outlined-text-field>
         <div class="actions">
           <md-filled-button type="submit" ?disabled=${this.saving || !this.statementValue.trim()}>
-            ${isEditing ? 'Save changes' : 'Add intent'}
+            ${isResolving ? 'Make it an intent' : isEditing ? 'Save changes' : 'Add intent'}
           </md-filled-button>
           ${isEditing
             ? html`<md-outlined-button type="button" ?disabled=${this.saving} @click=${this.handleCancel}>

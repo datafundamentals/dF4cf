@@ -23,6 +23,7 @@ const messages: Record<string, string> = {
   'invalid-statement':
     'A statement needs 1 to 1000 characters and cannot start with "Finding. Please resolve:".',
   'invalid-reason': 'A reason can be at most 500 characters.',
+  'resolution-required': 'Say what was done about it.',
   unauthorized: 'You are not signed in as an approved user.',
 };
 
