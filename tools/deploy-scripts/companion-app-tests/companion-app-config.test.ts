@@ -64,6 +64,11 @@ describe('Companion App settings', () => {
     expect(remote.r2_buckets[0]).toMatchObject({remote: true});
     expect(remote.kv_namespaces[0]).toMatchObject({remote: true});
     expect(remote.account_id).toBe(config.accountId);
+
+    // Models cannot be simulated, so local storage gets no binding and needs no sign-in.
+    expect(local).not.toHaveProperty('ai');
+    expect(remote).toHaveProperty('ai', {binding: 'AI', remote: true});
+    expect(createWranglerConfigs(config).api).toHaveProperty('ai', {binding: 'AI'});
   });
 
   it('deploys with KV, routes in the zone, and names unique to the instance', () => {

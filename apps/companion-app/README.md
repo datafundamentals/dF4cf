@@ -20,6 +20,8 @@ Worker configs are generated from these for each command; do not copy settings i
 
 `storage` is `local` (D1, R2 and KV simulated on your computer) or `remote` (the real Cloudflare resources, which local test writes then change). Remote storage and deployment are refused while placeholders remain, or when an ID does not belong to a resource called `name`.
 
+With remote storage, and when deployed, the API Worker also has an `AI` binding, which calls models through the AI Gateway called `default` (`services/workers/companion-api/src/models.ts`). Every call runs on Cloudflare and counts against your account, including from your own computer. `POST /api/models/check` asks a small model for one word, to prove the connection. With local storage there is no binding, and the check answers `models-not-configured`.
+
 The app listens on `ports.app` (4178) and proxies `/api` to the API Worker on `ports.api` (8788), plus `/cf-auth` and `/cdn-cgi` to the auth Worker on `ports.auth` (8787), so app and auth requests stay same-origin.
 
 ```sh

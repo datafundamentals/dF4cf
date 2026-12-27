@@ -146,6 +146,8 @@ export function createWranglerConfigs(config: CompanionConfig, environment: Envi
       }],
       r2_buckets: [{binding: 'STORAGE', bucket_name: config.name, ...remote}],
       kv_namespaces: [{binding: 'KV', id: config.kvNamespaceId, ...remote}],
+      // Models cannot be simulated. An app with local storage stays usable without a sign-in.
+      ...(needsAccount ? {ai: {binding: 'AI', ...remote}} : {}),
     },
     auth: shared('auth', '/cf-auth/_protected/*'),
   };

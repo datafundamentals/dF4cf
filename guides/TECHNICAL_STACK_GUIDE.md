@@ -284,7 +284,8 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
 
 - **Two Workers, both TypeScript + Wrangler (`wrangler` CLI, `vitest` tests, `tsc --noEmit` build):**
   - `services/workers/companion-api` — inventory API on `/api/*`; bindings: **D1** (`DB`,
-    SQL schema in `migrations/`), **R2** (`STORAGE`, files) and **KV** (`KV`).
+    SQL schema in `migrations/`), **R2** (`STORAGE`, files), **KV** (`KV`) and **AI** (`AI`, models
+    through AI Gateway; only with remote storage or when deployed).
   - `services/workers/companion-auth` — Access session endpoints:
     `GET /cf-auth/_protected/whoami`, `GET /cf-auth/_protected/login` (`?mode=popup` optional).
     Logout is Cloudflare's own `/cdn-cgi/access/logout`.

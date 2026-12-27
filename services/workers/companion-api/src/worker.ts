@@ -1,6 +1,7 @@
 import type {D1Database} from './d1';
 import {HttpError, jsonBody, jsonResponse, text} from './http';
 import {handleIntents} from './intents';
+import {handleModels, type AiBinding} from './models';
 
 const PHOTO_LIMIT_BYTES = 12 * 1024 * 1024;
 const EXAMPLE_KV_PREFIX = 'item:';
@@ -53,6 +54,7 @@ export interface WorkerEnv {
   DB: D1Database;
   STORAGE: R2Bucket;
   KV?: KVNamespace;
+  AI?: AiBinding;
   ALLOWED_USERS: string;
 }
 
@@ -122,6 +124,9 @@ export async function handleRequest(
 
     const intents = await handleIntents(request, env.DB, identity);
     if (intents) return intents;
+
+    const models = await handleModels(request, env.AI);
+    if (models) return models;
 
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {
