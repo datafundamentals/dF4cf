@@ -18,6 +18,8 @@ export interface FlowLink {
 export interface Flowchart {
   /** The intent collection version it was drawn from. */
   intentVersion: number;
+  /** What the model was given, to tell whether the chart is out of date. */
+  drawnFrom?: Array<{type: string | null; statement: string}>;
   generatedAt: string;
   model: string;
   steps: FlowStep[];

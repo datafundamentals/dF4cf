@@ -73,6 +73,7 @@ export async function handleFlowchart(
 
   const chart = {
     intentVersion: version,
+    drawnFrom: intents.map(({type, statement}) => ({type, statement})),
     generatedAt: new Date().toISOString(),
     model: FLOWCHART_MODEL,
     ...readChart(await ask(ai, intents), intents),

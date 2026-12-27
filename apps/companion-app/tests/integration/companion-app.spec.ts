@@ -1,4 +1,10 @@
-import {expect, test} from 'playwright/test';
+import {expect, test, type Page} from 'playwright/test';
+
+/** The app opens on the Admin tab. */
+async function openExamples(page: Page): Promise<void> {
+  await page.goto('/');
+  await page.locator('md-primary-tab', {hasText: 'Examples'}).click();
+}
 
 test('supports myExampleSQL_CRUD create, read, update, and delete at top of view', async ({page}) => {
   let rows = [
@@ -58,7 +64,7 @@ test('supports myExampleSQL_CRUD create, read, update, and delete at top of view
     await route.fulfill({status: 405, json: {error: 'method-not-allowed'}});
   });
 
-  await page.goto('/');
+  await openExamples(page);
   const crud = page.locator('df-example-sql-crud');
   await expect(crud.getByRole('heading', {name: 'myExampleSQL_CRUD'})).toBeVisible();
   await expect(crud.getByText('Existing SQL Item')).toBeVisible();
@@ -137,7 +143,7 @@ test('supports myExampleKV_CRUD create, read, update, and delete below SQL CRUD'
     await route.fulfill({status: 405, json: {error: 'method-not-allowed'}});
   });
 
-  await page.goto('/');
+  await openExamples(page);
   const sqlCrud = page.locator('df-example-sql-crud');
   const kvCrud = page.locator('df-example-kv-crud');
   await expect(kvCrud.getByRole('heading', {name: 'myExampleKV_CRUD'})).toBeVisible();
@@ -232,7 +238,7 @@ test('supports myExampleStorage_CRD upload, retrieve, and delete via df-upload-l
     await route.fulfill({status: 405, json: {error: 'method-not-allowed'}});
   });
 
-  await page.goto('/');
+  await openExamples(page);
   const kvCrud = page.locator('df-example-kv-crud');
   const storageCrd = page.locator('df-example-storage-crd');
 

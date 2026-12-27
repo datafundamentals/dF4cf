@@ -4,6 +4,7 @@ import {customElement} from 'lit/decorators.js';
 import {flowchartState, generateFlowchart, intentState} from '@df/state';
 import './material-design-init.js';
 import {toMermaid} from './flowchart-mermaid.js';
+import {isStale} from './flowchart-stale.js';
 
 let drawings = 0;
 
@@ -38,8 +39,7 @@ export class DfFlowchart extends SignalWatcher(LitElement) {
 
   override render() {
     const {chart, loading, generating, error} = flowchartState.get();
-    const version = intentState.get().version;
-    const stale = chart && version !== null && chart.intentVersion !== version;
+    const stale = chart && isStale(chart, intentState.get());
     return html`<section class="card">
       <div class="header">
         <div>
