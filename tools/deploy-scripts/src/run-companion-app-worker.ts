@@ -1,8 +1,13 @@
 #!/usr/bin/env node
 import {execFileSync} from 'node:child_process';
-import {existsSync, unlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, readFileSync, unlinkSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import process from 'node:process';
+import {
+  ensureAccessApplication,
+  readAccessToken,
+  unprotectedPaths,
+} from './companion-app-access.ts';
 import {
   createWranglerConfigs,
   loadConfig,
@@ -19,7 +24,7 @@ const usage = `Usage:
   pnpm --filter @df/companion-auth-worker dev [wrangler args]
   pnpm --filter @df/companion-api-worker db:migrate
   pnpm --filter @df/companion-api-worker preflight
-  pnpm deploy:companion-app-workers --confirm-access-policy [--apply-migrations]`;
+  pnpm deploy:companion-app --apply-migrations`;
 
 const args = process.argv.slice(2).filter((arg) => arg !== '--');
 const [action, target, ...flags] = args;
@@ -107,19 +112,65 @@ function dev(worker: Worker): void {
   });
 }
 
-function deploy(worker: Worker | 'all'): void {
-  if (!flags.includes('--confirm-access-policy')) {
-    throw new Error('Verify the Cloudflare Access policy for the approved users, then pass --confirm-access-policy.');
+/** Records the audience tag, so the settings say which Access application protects the app. */
+function saveAudience(audience: string): void {
+  const path = join(projectRoot, 'companion.config.json');
+  const settings = JSON.parse(readFileSync(path, 'utf8'));
+  if (settings.deployment.accessAudience === audience) return;
+  settings.deployment.accessAudience = audience;
+  writeFileSync(path, `${JSON.stringify(settings, null, 2)}\n`);
+}
+
+function deployPage(): void {
+  const path = join(projectRoot, 'apps/companion-app/wrangler.generated.jsonc');
+  writeFileSync(path, `${JSON.stringify(createWranglerConfigs(loadConfig()).app, null, 2)}\n`);
+  try {
+    wrangler(['deploy', '--config', path], 'api');
+  } finally {
+    unlinkSync(path);
   }
-  const workers: Worker[] = worker === 'all' ? ['api', 'auth'] : [worker];
-  if (workers.includes('api') && !flags.includes('--apply-migrations')) {
-    throw new Error('Pass --apply-migrations to apply pending remote D1 migrations before the API deployment.');
+}
+
+/** Waits for the address to answer: a new one can take a few minutes to get its certificate. */
+async function verifyDeployment(siteOrigin: string): Promise<void> {
+  let problems: string[] = [];
+  for (let attempt = 0; attempt < 30; attempt++) {
+    try {
+      problems = await unprotectedPaths(siteOrigin);
+      const page = await fetch(siteOrigin);
+      if (!page.ok) problems.push(`the page answered ${page.status}`);
+    } catch (error) {
+      problems = [`${siteOrigin} could not be reached: ${(error as Error).message}`];
+    }
+    if (!problems.length) return;
+    await new Promise((done) => setTimeout(done, 10_000));
+  }
+  fail(problems);
+}
+
+async function deploy(): Promise<void> {
+  if (!flags.includes('--apply-migrations')) {
+    throw new Error('Pass --apply-migrations to apply pending remote D1 migrations before deploying.');
   }
   assertRemoteResources('production');
-  if (workers.includes('api')) migrate('production');
-  for (const name of workers) {
+  const config = loadConfig();
+  const token = readAccessToken();
+
+  console.log(`Protecting ${config.deployment.siteOrigin} with Cloudflare Access`);
+  // Before anything is published.
+  saveAudience(await ensureAccessApplication(config, token));
+
+  execFileSync('pnpm', ['build'], {cwd: projectRoot, stdio: 'inherit'});
+  migrate('production');
+  // The page goes first: its custom domain creates the DNS record that the routes need.
+  deployPage();
+  for (const name of ['api', 'auth'] as const) {
     withConfig(name, 'production', (path) => wrangler(['deploy', '--config', path], name));
   }
+
+  console.log('Checking that visitors who are not signed in are turned away');
+  await verifyDeployment(config.deployment.siteOrigin);
+  console.log(`Deployed: ${config.deployment.siteOrigin}`);
 }
 
 try {
@@ -140,8 +191,9 @@ try {
   } else if (action === 'preflight') {
     assertRemoteResources('local');
     console.log('The account, D1 database, R2 bucket and KV namespace match the settings.');
-  } else if (action === 'deploy' && (target === 'api' || target === 'auth' || target === 'all')) {
-    deploy(target);
+  } else if (action === 'deploy') {
+    flags.push(...(target ? [target] : []));
+    await deploy();
   } else {
     console.log(usage);
     process.exitCode = 2;

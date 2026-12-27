@@ -97,4 +97,13 @@ describe('Cloudflare resource check', () => {
     const r2Names = ['my-process-photos'];
     expect(resourceProblems(config, {...account, r2Names})).toEqual(["R2 bucket 'my-process' was not found"]);
   });
+
+  it('publishes the page to the whole hostname, with no unprotected addresses', () => {
+    const {app, api, auth} = createWranglerConfigs(config);
+    expect(app.name).toBe('my-process-app');
+    expect(app.routes).toEqual([{pattern: 'app.foo.test', custom_domain: true}]);
+    for (const worker of [app, api, auth]) {
+      expect(worker).toMatchObject({workers_dev: false, preview_urls: false});
+    }
+  });
 });

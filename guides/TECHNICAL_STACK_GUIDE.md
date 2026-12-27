@@ -312,12 +312,18 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   pnpm --filter @df/companion-api-worker preflight          # account/resource check
   pnpm test:unit                                            # unit tests, no browser
   pnpm smoke                                                # live create/read/update/delete
-  pnpm deploy:companion-app-workers --confirm-access-policy --apply-migrations
+  pnpm deploy:companion-app --apply-migrations               # publish to deployment.siteOrigin
   ```
-- **Production prerequisites (account-owner tasks):** domain active on Cloudflare; Access
-  applications for `<origin>/api/*` and `<origin>/cf-auth/_protected/*` restricted to the
-  approved users; D1 database, R2 bucket and KV namespace created; `workers.dev` access kept
-  disabled. A passing local build does NOT verify production auth.
+- **Deployment:** `deploy:companion-app` creates or updates one Access application (named after
+  the app, allowing the approved users) for `<origin>/api/*` and `<origin>/cf-auth/_protected/*`,
+  writes its audience tag to `companion.config.json`, builds, migrates, publishes the page to the
+  custom domain and both Workers to routes on it, then fails unless a signed-out visitor is sent to
+  the Access login. The page itself is public. `workers.dev` and preview addresses stay disabled.
+- **Production prerequisites (account-owner tasks):** domain active on Cloudflare in the same
+  account; Zero Trust turned on with a login method (such as one-time PIN); D1 database, R2 bucket
+  and KV namespace created; an API token with `Access: Apps and Policies > Edit`, saved as
+  `CF_ACCESS_API_TOKEN=...` in `~/.config/companion-app/.env` (never in a repository).
+  A passing local build does NOT verify production auth.
 
 ## 8. Dev Servers and Local Workflow (Vite)
 

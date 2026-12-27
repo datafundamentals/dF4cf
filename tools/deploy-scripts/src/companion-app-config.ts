@@ -105,9 +105,6 @@ export function placeholderProblems(config: CompanionConfig, environment: Enviro
   if (environment === 'production') {
     if (config.usingExampleUsers) problems.push('companion.users.json is missing');
     if (config.deployment.zoneName === 'example.com') problems.push('deployment.siteOrigin is a placeholder');
-    if (isPlaceholder(config.deployment.accessAudience)) {
-      problems.push('deployment.accessAudience is a placeholder');
-    }
   }
   return problems;
 }
@@ -127,6 +124,8 @@ export function createWranglerConfigs(config: CompanionConfig, environment: Envi
     main: 'src/worker.ts',
     compatibility_date: '2026-08-28',
     workers_dev: isLocal,
+    // A preview address would reach the Worker without passing through Access.
+    ...(isLocal ? {} : {preview_urls: false}),
     observability: {enabled: true},
     ...(isLocal
       ? {access: {dev: {aud: accessAudience, identity: config.localIdentity}}}
@@ -134,6 +133,17 @@ export function createWranglerConfigs(config: CompanionConfig, environment: Envi
   });
 
   return {
+    // Serves the built page. The API and auth routes above take their paths ahead of it.
+    app: {
+      $schema: 'node_modules/wrangler/config-schema.json',
+      name: `${config.name}-app`,
+      account_id: config.accountId,
+      compatibility_date: '2026-08-28',
+      workers_dev: false,
+      preview_urls: false,
+      assets: {directory: 'dist'},
+      routes: [{pattern: hostname, custom_domain: true}],
+    },
     api: {
       ...shared('api', '/api/*'),
       vars: {ALLOWED_USERS: (isLocal ? [config.localIdentity.email] : config.approvedUsers).join(',')},

@@ -45,10 +45,12 @@ pnpm --filter @df/companion-app dev
 
 Check the settings with `pnpm validate:companion-app-profile`, and the Cloudflare resources with `pnpm --filter @df/companion-api-worker preflight`.
 
-Before deploying: the domain must be active on Cloudflare; Cloudflare Access applications for `<origin>/api/*` and `<origin>/cf-auth/_protected/*` must allow only the approved users; and the D1 database, R2 bucket and KV namespace must exist.
+Before deploying: the domain must be active on Cloudflare in the same account, Zero Trust must be turned on with a login method, the D1 database, R2 bucket and KV namespace must exist, and `deployment.siteOrigin` and `deployment.zoneName` must name your domain. Create a Cloudflare API token with `Access: Apps and Policies > Edit` and save it as `CF_ACCESS_API_TOKEN=<token>` in `~/.config/companion-app/.env`, outside any repository.
+
+The command protects `<origin>/api/*` and `<origin>/cf-auth/_protected/*` with Cloudflare Access for the approved users, publishes the page and both Workers, and fails unless a signed-out visitor is sent to the login page. The page itself is public.
 
 ```sh
-pnpm deploy:companion-app-workers --confirm-access-policy --apply-migrations
+pnpm deploy:companion-app --apply-migrations
 ```
 
 Keep public `workers.dev` access disabled. The Workers trust only `context.access.getIdentity()` from Cloudflare Access, never a header supplied by the browser. A local build or a simulated identity does not verify production sign-in; test it on the real site.
