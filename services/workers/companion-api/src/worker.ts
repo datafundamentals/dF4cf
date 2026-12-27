@@ -1,5 +1,6 @@
 import type {D1Database} from './d1';
 import {HttpError, jsonBody, jsonResponse, text} from './http';
+import {handleFlowchart} from './flowchart';
 import {handleIntents} from './intents';
 import {handleModels, type AiBinding} from './models';
 
@@ -127,6 +128,9 @@ export async function handleRequest(
 
     const models = await handleModels(request, env.AI);
     if (models) return models;
+
+    const flowchart = await handleFlowchart(request, env.DB, env.KV, env.AI);
+    if (flowchart) return flowchart;
 
     return jsonResponse({error: 'not-found'}, 404);
   } catch (error) {

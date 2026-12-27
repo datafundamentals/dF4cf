@@ -88,6 +88,18 @@ async function listIntents(db: D1Database, status: string | null): Promise<Respo
   });
 }
 
+/** The intents in force now, oldest first, with the version that describes them. */
+export async function activeIntents(db: D1Database): Promise<{version: number; intents: Intent[]}> {
+  const [collection, intents] = await db.batch([
+    db.prepare('SELECT version FROM intent_collection WHERE id = 1'),
+    db.prepare(`${CURRENT} AND status = 'active' ORDER BY date, id`),
+  ]);
+  return {
+    version: (collection.results?.[0] as {version: number}).version,
+    intents: ((intents.results ?? []) as unknown as IntentRow[]).map(fromRow),
+  };
+}
+
 async function intentHistory(db: D1Database, id: string): Promise<Response> {
   const {results} = await db
     .prepare(`SELECT ${COLUMNS} FROM intent_revisions WHERE id = ? ORDER BY revision`)
