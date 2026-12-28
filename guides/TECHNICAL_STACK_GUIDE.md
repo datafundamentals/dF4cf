@@ -289,10 +289,10 @@ examples of §5 step 2 (implementing an MD3-specified pattern that `@material/we
   - `services/workers/companion-auth` — Access session endpoints:
     `GET /cf-auth/_protected/whoami`, `GET /cf-auth/_protected/login` (`?mode=popup` optional).
     Logout is Cloudflare's own `/cdn-cgi/access/logout`.
-- **Intents and flow chart:** `/api/intents` (Admin tab, `df-admin-intents`; behavior in
-  `docs/ADMIN_PANEL_SPEC.md`), `GET`/`POST /api/flowchart` (Flow chart tab, `df-flowchart`, drawn
-  with Mermaid; latest chart in KV), `POST /api/models/check`. Model names live in
-  `flowchart.ts` and `models.ts`; models need remote storage or deployment.
+- **Intents and workflow:** `/api/intents` (Admin tab, `df-admin-intents`; behavior in
+  `docs/ADMIN_PANEL_SPEC.md`), `GET`/`PUT /api/workflow` (Workflow tab, `df-workflow`; every saved
+  version is kept in D1 and drawn with Mermaid, with no model), `POST /api/models/check`. Model
+  names live in `models.ts`; models need remote storage or deployment.
 - **Identity rule (security-critical):** Workers trust ONLY `context.access.getIdentity()` from
   Cloudflare's Access binding — never a browser-supplied header. Identity responses are `no-store`;
   no tokens or secrets are stored.

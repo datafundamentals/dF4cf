@@ -6,4 +6,4 @@ export * from './stores/segmented-button.store.js';
 export * from './stores/upload-link.store.js';
 export * from './utils/companion-app-backend-url.js';
 export * from './stores/intent.store.js';
-export * from './stores/flowchart.store.js';
+export * from './stores/workflow.store.js';

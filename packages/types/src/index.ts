@@ -6,4 +6,4 @@ export * from './example-sql-crud.types.js';
 export * from './example-kv-crud.types.js';
 export * from './example-storage-crd.types.js';
 export * from './intent.types.js';
-export * from './flowchart.types.js';
+export * from './workflow.types.js';

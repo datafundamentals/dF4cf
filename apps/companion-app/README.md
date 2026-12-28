@@ -22,7 +22,7 @@ Worker configs are generated from these for each command; do not copy settings i
 
 With remote storage, and when deployed, the API Worker also has an `AI` binding, which calls models through the AI Gateway called `default` (`services/workers/companion-api/src/models.ts`). Every call runs on Cloudflare and counts against your account, including from your own computer. `POST /api/models/check` asks a small model for one word, to prove the connection. With local storage there is no binding, and the check answers `models-not-configured`.
 
-The Flow chart tab draws the active intents as a flow of work (`POST /api/flowchart`). The latest chart is kept in KV; intents that no step shows are listed above it.
+The Workflow tab shows the latest workflow saved by the Workflow Orchestrator (`GET /api/workflow`), by stage, with your own tasks highlighted. `PUT /api/workflow` saves a new version; it is refused if a path dead-ends or an active intent has no task. The chart is drawn from the record, with no model.
 
 The app listens on `ports.app` (4178) and proxies `/api` to the API Worker on `ports.api` (8788), plus `/cf-auth` and `/cdn-cgi` to the auth Worker on `ports.auth` (8787), so app and auth requests stay same-origin.
 

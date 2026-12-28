@@ -19,14 +19,14 @@ import {
   loadExampleKvCrud,
   loadExampleSqlCrud,
   loadExampleStorageCrd,
-  loadFlowchart,
   loadIntents,
+  loadWorkflow,
   updateExampleKvCrud,
   updateExampleSqlCrud,
 } from '@df/state';
 import '@df/ui-lit/df-admin-intents';
 import '@df/ui-lit/df-example-sql-crud';
-import '@df/ui-lit/df-flowchart';
+import '@df/ui-lit/df-workflow';
 import '@df/ui-lit/df-example-kv-crud';
 import '@df/ui-lit/df-example-storage-crd';
 
@@ -59,7 +59,7 @@ export class CompanionApp extends SignalWatcher(LitElement) {
       void loadExampleKvCrud();
       void loadExampleStorageCrd();
       void loadIntents();
-      void loadFlowchart();
+      void loadWorkflow();
     }
   };
 
@@ -88,10 +88,10 @@ export class CompanionApp extends SignalWatcher(LitElement) {
       <md-tabs aria-label="Sections" .activeTabIndex=${this.tab} @change=${this.changeTab}>
         <md-primary-tab>Examples</md-primary-tab>
         <md-primary-tab>Admin</md-primary-tab>
-        <md-primary-tab>Flow chart</md-primary-tab>
+        <md-primary-tab>Workflow</md-primary-tab>
       </md-tabs>
       <df-admin-intents ?hidden=${this.tab !== 1}></df-admin-intents>
-      <df-flowchart ?hidden=${this.tab !== 2}></df-flowchart>
+      <df-workflow ?hidden=${this.tab !== 2}></df-workflow>
       <div ?hidden=${this.tab !== 0}>
       <df-example-sql-crud
         @df-example-sql-crud-refresh=${this.refreshExampleCrud}
