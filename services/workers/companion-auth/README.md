@@ -9,29 +9,15 @@ This Worker exposes the Cloudflare Access session used by
 - `GET /cf-auth/_protected/login` returns to the requesting same-origin page after Access login.
 - `GET /cf-auth/_protected/login?mode=popup` completes the optional popup flow.
 
-## Local development
+## Configuration
 
-1. Replace the placeholder `access.dev.aud` in `wrangler.jsonc` with the Access
-   application's AUD tag.
-2. Run `pnpm --filter @df/companion-auth-worker dev`.
-3. Edit the local identity in `wrangler.jsonc` as needed. Remove the `access.dev`
-   block to exercise the unauthenticated response.
+Do not edit `wrangler.jsonc` for hosts or identities. A config is generated for each command from
+`companion.config.json` and `companion.users.json`.
 
-## Production setup
-
-Create a hostname-based Cloudflare Access application for
-`yourdomain.example/cf-auth/_protected/*`, attach this Worker to the matching proxied route,
-and configure Google as an identity provider. Do not protect the whole hostname
-unless the whole site is meant to require authentication.
-
-The checked-in configuration intentionally has no production route. Add the real
-route only after the zone and hostname are known, for example:
-
-```jsonc
-"routes": [
-  {"pattern": "yourdomain.example/cf-auth/_protected/*", "zone_name": "yourdomain.example"}
-]
-```
+- **Local:** the signed-in identity is simulated, using `localIdentity` from the users file.
+- **Deployed:** `pnpm deploy:companion-app --apply-migrations` creates the Cloudflare Access
+  application for `/api/*` and `/cf-auth/_protected/*` and routes this Worker to the second.
+  The page itself is public. See the [app's README](../../../apps/companion-app/README.md#deployment).
 
 Cloudflare provides the authenticated identity through `ctx.access`. The Worker
 does not store tokens or secrets and all identity responses are marked `no-store`.
