@@ -1,9 +1,11 @@
 import {expect, test, type Page} from 'playwright/test';
 
-/** The app opens on the Admin tab. */
+/** The app opens on the first tab, and the Examples tab is hidden from users. */
 async function openExamples(page: Page): Promise<void> {
   await page.goto('/');
-  await page.locator('md-primary-tab', {hasText: 'Examples'}).click();
+  const examples = page.locator('md-primary-tab', {hasText: 'Examples'});
+  await examples.evaluate((tab) => tab.removeAttribute('hidden'));
+  await examples.click();
 }
 
 test('supports myExampleSQL_CRUD create, read, update, and delete at top of view', async ({page}) => {

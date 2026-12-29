@@ -36,7 +36,7 @@ export class CompanionApp extends SignalWatcher(LitElement) {
 
   constructor() {
     super();
-    this.tab = 1;
+    this.tab = 0;
   }
 
   static override styles = css`
@@ -83,16 +83,18 @@ export class CompanionApp extends SignalWatcher(LitElement) {
           <p class="eyebrow">Companion App</p>
           <h1>${import.meta.env.VITE_COMPANION_APP_NAME}</h1>
         </div>
-        <p class="identity" ?hidden=${this.tab !== 0}>${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
+        <p class="identity" ?hidden=${this.tab !== 2}>${sqlCount} SQL · ${kvCount} KV · ${storageCount} Storage</p>
       </header>
       <md-tabs aria-label="Sections" .activeTabIndex=${this.tab} @change=${this.changeTab}>
-        <md-primary-tab>Examples</md-primary-tab>
-        <md-primary-tab>Admin</md-primary-tab>
+        <!-- Order: the person's work first, then setup. A tab for doing the work goes on the left. -->
         <md-primary-tab>Workflow</md-primary-tab>
+        <md-primary-tab>Admin</md-primary-tab>
+        <!-- Sample code for whoever builds the app; not for the person using it. -->
+        <md-primary-tab hidden>Examples</md-primary-tab>
       </md-tabs>
+      <df-workflow ?hidden=${this.tab !== 0}></df-workflow>
       <df-admin-intents ?hidden=${this.tab !== 1}></df-admin-intents>
-      <df-workflow ?hidden=${this.tab !== 2}></df-workflow>
-      <div ?hidden=${this.tab !== 0}>
+      <div ?hidden=${this.tab !== 2}>
       <df-example-sql-crud
         @df-example-sql-crud-refresh=${this.refreshExampleCrud}
         @df-example-sql-crud-create=${this.addExampleCrud}
