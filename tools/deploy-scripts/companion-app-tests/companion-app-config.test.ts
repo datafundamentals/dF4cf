@@ -1,5 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {
+  approvedUsersWarning,
   createWranglerConfigs,
   loadConfig,
   placeholderProblems,
@@ -105,5 +106,18 @@ describe('Cloudflare resource check', () => {
     for (const worker of [app, api, auth]) {
       expect(worker).toMatchObject({workers_dev: false, preview_urls: false});
     }
+  });
+});
+
+describe('approvedUsersWarning', () => {
+  it('warns when every approved user is a placeholder', () => {
+    for (const email of ['admin@example.com', 'a@team.example.org', 'b@foo.test', 'c@x.invalid']) {
+      expect(approvedUsersWarning([email])).toContain('no real person can sign in');
+    }
+  });
+
+  it('says nothing when one of them can receive mail', () => {
+    expect(approvedUsersWarning(['admin@example.com', 'sam@company.co'])).toBeUndefined();
+    expect(approvedUsersWarning(['sam@notexample.com'])).toBeUndefined();
   });
 });

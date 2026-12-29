@@ -9,6 +9,7 @@ import {
   unprotectedPaths,
 } from './companion-app-access.ts';
 import {
+  approvedUsersWarning,
   createWranglerConfigs,
   loadConfig,
   placeholderProblems,
@@ -155,6 +156,8 @@ async function deploy(): Promise<void> {
   assertRemoteResources('production');
   const config = loadConfig();
   const token = readAccessToken();
+  const warning = approvedUsersWarning(config.approvedUsers);
+  if (warning) console.warn(warning);
 
   console.log(`Protecting ${config.deployment.siteOrigin} with Cloudflare Access`);
   // Before anything is published.
@@ -169,8 +172,12 @@ async function deploy(): Promise<void> {
   }
 
   console.log('Checking that visitors who are not signed in are turned away');
-  await verifyDeployment(config.deployment.siteOrigin);
-  console.log(`Deployed: ${config.deployment.siteOrigin}`);
+  try {
+    await verifyDeployment(config.deployment.siteOrigin);
+    console.log(`Deployed: ${config.deployment.siteOrigin}`);
+  } finally {
+    if (warning) console.warn(warning);
+  }
 }
 
 try {
@@ -181,6 +188,8 @@ try {
     for (const problem of placeholderProblems(config, 'production')) {
       console.log(`Before deployment: ${problem}`);
     }
+    const warning = approvedUsersWarning(config.approvedUsers);
+    if (warning) console.log(warning);
   } else if (isWorker && target === 'dev') {
     dev(action);
   } else if (isWorker && target === 'typegen') {
