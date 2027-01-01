@@ -2,9 +2,9 @@ import {SignalWatcher} from '@lit-labs/signals';
 import {css, html, LitElement, nothing} from 'lit';
 import {customElement, state} from 'lit/decorators.js';
 import type {WorkflowRecord, WorkflowTask} from '@df/types';
-import {intentState, workflowState} from '@df/state';
+import {acceptDraft, discardDraft, draftWorkflow, intentState, workflowState} from '@df/state';
 import './material-design-init.js';
-import {intentDrift, stageChart, stageSummary, taskChanges} from './workflow-view.js';
+import {draftChanges, intentDrift, stageChart, stageSummary, taskChanges} from './workflow-view.js';
 
 let drawings = 0;
 
@@ -50,6 +50,8 @@ export class DfWorkflow extends SignalWatcher(LitElement) {
     .stages button[aria-pressed='true'] {
       background: var(--md-sys-color-primary, #174c3d); color: var(--md-sys-color-on-primary, #fff);
     }
+    .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    .draft { display: grid; gap: 12px; }
     .choices { display: flex; flex-wrap: wrap; gap: 8px; }
     .drawing { overflow: auto; }
     .drawing svg { display: block; margin: 0 auto; }
@@ -70,19 +72,57 @@ export class DfWorkflow extends SignalWatcher(LitElement) {
         <h2>Workflow</h2>
         <p>${latest
           ? `Version ${latest.version}, saved ${new Date(latest.savedAt).toLocaleString()}.`
-          : loading ? 'Loading…' : 'No workflow yet. The Workflow Orchestrator designs it and saves it here.'}</p>
+          : loading ? 'Loading…' : intents.items.some((intent) => intent.status === 'active')
+            ? 'No workflow yet.' : 'No workflow yet. Add an intent on the Admin tab, then design one here.'}</p>
       </div>
       ${error ? html`<p class="error" role="alert">${error}</p>` : nothing}
       ${drift && drift.added.length + drift.changed.length + drift.retired.length
         ? html`<div class="stale">The intents have changed since this was designed.
-            ${list('Added', drift.added)}${list('Changed', drift.changed)}${list('Retired', drift.retired)}</div>`
+            ${list('Added', drift.added)}${list('Changed', drift.changed)}${list('Retired', drift.retired)}</div>
+            ${this.updateOffer(latest!.record, intents.version)}`
         : nothing}
+      ${!latest && !loading && intents.items.some((intent) => intent.status === 'active')
+        ? this.updateOffer(null, intents.version) : nothing}
       ${changes && changes.added.length + changes.changed.length + changes.removed.length
         ? html`<div class="panel"><h3>Since version ${previous!.version}</h3>
             ${list('Tasks added', changes.added)}${list('Tasks changed', changes.changed)}${list('Tasks removed', changes.removed)}</div>`
         : nothing}
       ${latest ? this.stages(latest.record) : nothing}
     </section>`;
+  }
+
+  /** Offers a first workflow, or to bring it up to date, and shows it before anything is saved. */
+  private updateOffer(record: WorkflowRecord | null, intentVersion: number | null) {
+    const {draft, drafting, draftError} = workflowState.get();
+    const error = draftError ? html`<p class="error" role="alert">${draftError}</p>` : nothing;
+    if (drafting) {
+      return html`<div class="panel" role="status"><p>Working. This can take a minute or two.</p>
+        <md-linear-progress indeterminate></md-linear-progress></div>`;
+    }
+    // A draft made before the latest change to the intents is of no use.
+    if (!draft || draft.intentVersion !== intentVersion) {
+      return html`${error}<div class="actions">
+        <md-filled-button @click=${draftWorkflow}>${record ? 'Update' : 'Design'} the workflow</md-filled-button>
+        <p>Claude drafts it. You see ${record ? 'what would change' : 'it'} before anything is saved.</p></div>`;
+    }
+    const changes = draftChanges(record ?? {...draft.record, tasks: [], handoffs: []}, draft.record);
+    return html`${error}<div class="panel draft">
+      <h3>${record ? 'What would change' : 'The proposed workflow'}</h3>
+      ${changes.tasks.map((task) => html`<div>
+        <p><strong>${task.isNew ? 'New task' : 'Changed'}: ${task.title}</strong>
+          ${task.yours ? '(yours)' : ''}${task.renamed ? ` (was "${task.renamed}")` : ''}</p>
+        ${list('Steps added', task.added)}${list('Steps removed', task.removed)}
+      </div>`)}
+      ${list('Tasks removed', changes.removedTasks)}
+      ${list('Paths added', changes.addedPaths)}${list('Paths removed', changes.removedPaths)}
+      ${changes.tasks.length + changes.removedTasks.length + changes.addedPaths.length + changes.removedPaths.length
+        ? nothing : html`<p>No task or path changes. The workflow already covers these intents.</p>`}
+      ${list('Worth knowing', draft.notes)}
+      <div class="actions">
+        <md-filled-button @click=${acceptDraft}>Accept</md-filled-button>
+        <md-text-button @click=${discardDraft}>Not now</md-text-button>
+      </div>
+    </div>`;
   }
 
   private stages(record: WorkflowRecord) {

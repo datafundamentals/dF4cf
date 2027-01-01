@@ -80,3 +80,30 @@ export function taskChanges(previous: WorkflowRecord, latest: WorkflowRecord) {
     removed: [...before].filter(([id]) => !after.has(id)).map(([, task]) => task.title),
   };
 }
+
+/** What a drafted workflow would do to the current one, task by task and step by step. */
+export function draftChanges(current: WorkflowRecord, draft: WorkflowRecord) {
+  const before = new Map(current.tasks.map((task) => [task.id, task]));
+  const after = new Set(draft.tasks.map((task) => task.id));
+  const steps = (task?: WorkflowTask) => task?.microtasks.map((entry) => entry.text) ?? [];
+  const paths = (record: WorkflowRecord) => {
+    const titles = new Map(record.tasks.map((task) => [task.id, task.title]));
+    return record.handoffs.map(({from, to, when}) =>
+      `${titles.get(from)} → ${titles.get(to)}${when ? ` (${when})` : ''}`);
+  };
+  const [was, will] = [paths(current), paths(draft)];
+  return {
+    tasks: draft.tasks.flatMap((task) => {
+      const old = before.get(task.id);
+      const added = steps(task).filter((step) => !steps(old).includes(step));
+      const removed = steps(old).filter((step) => !steps(task).includes(step));
+      const renamed = old && old.title !== task.title ? old.title : '';
+      const handed = old && old.actorType !== task.actorType;
+      if (old && !added.length && !removed.length && !renamed && !handed) return [];
+      return [{title: task.title, isNew: !old, yours: task.actorType === 'HitL', renamed, added, removed}];
+    }),
+    removedTasks: current.tasks.filter((task) => !after.has(task.id)).map((task) => task.title),
+    addedPaths: will.filter((path) => !was.includes(path)),
+    removedPaths: was.filter((path) => !will.includes(path)),
+  };
+}

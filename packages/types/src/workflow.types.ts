@@ -48,9 +48,20 @@ export interface Workflow {
   record: WorkflowRecord;
 }
 
+/** A workflow drafted to suit changed intents. Nothing is saved until the person accepts it. */
+export interface WorkflowDraft {
+  intentVersion: number;
+  notes: string[];
+  record: WorkflowRecord;
+}
+
 export interface WorkflowState {
   latest: Workflow | null;
   previous: Workflow | null;
   loading: boolean;
   error: string | null;
+  draft: WorkflowDraft | null;
+  /** True while a draft is being made or saved. */
+  drafting: boolean;
+  draftError: string | null;
 }

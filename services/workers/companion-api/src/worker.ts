@@ -1,6 +1,7 @@
 import type {D1Database} from './d1';
 import {HttpError, jsonBody, jsonResponse, text} from './http';
 import {handleWorkflow} from './workflow';
+import {handleRedesign} from './redesign';
 import {handleIntents} from './intents';
 import {handleModels, type AiBinding} from './models';
 
@@ -129,6 +130,8 @@ export async function handleRequest(
     const models = await handleModels(request, env.AI);
     if (models) return models;
 
+    const redesign = await handleRedesign(request, env.DB, env.AI);
+    if (redesign) return redesign;
     const workflow = await handleWorkflow(request, env.DB, identity);
     if (workflow) return workflow;
 
